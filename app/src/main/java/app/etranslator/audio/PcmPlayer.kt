@@ -16,7 +16,13 @@ import kotlin.concurrent.thread
  * [toSpeaker]=false: theo định tuyến media mặc định -> tai nghe Bluetooth qua A2DP nếu đang kết nối.
  * [voiceCall]=true: đang dùng mic Bluetooth (SCO) -> phát theo đường thoại để ra đúng tai nghe.
  */
-class PcmPlayer(context: Context, private val toSpeaker: Boolean, voiceCall: Boolean = false) {
+class PcmPlayer(
+    context: Context,
+    private val toSpeaker: Boolean,
+    voiceCall: Boolean = false,
+    /** Mức âm 0..1 của đoạn vừa phát, 0 khi hết (để vẽ biểu tượng loa). */
+    private val onLevel: (Float) -> Unit = {},
+) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val queue = LinkedBlockingQueue<ByteArray>()
     @Volatile private var playEndAt = 0L
@@ -55,8 +61,10 @@ class PcmPlayer(context: Context, private val toSpeaker: Boolean, voiceCall: Boo
             var written = 0L
             try {
                 while (true) {
-                    val chunk = queue.take()
+                    val chunk = queue.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    if (chunk == null) { onLevel(0f); continue } // hết bản dịch: tắt thanh âm lượng
                     if (chunk === POISON) break
+                    onLevel(levelFromRms(rms(chunk)))
                     val n = track.write(chunk, 0, chunk.size)
                     if (n < 0) break
                     written += n / 2
@@ -70,6 +78,7 @@ class PcmPlayer(context: Context, private val toSpeaker: Boolean, voiceCall: Boo
             } catch (_: Exception) {
             } finally {
                 track.release()
+                onLevel(0f)
             }
         }
     }
@@ -91,6 +100,17 @@ class PcmPlayer(context: Context, private val toSpeaker: Boolean, voiceCall: Boo
     /** Phát nốt phần còn trong hàng đợi rồi tự giải phóng. */
     fun closeWhenDrained() {
         queue.put(POISON)
+    }
+
+    private fun rms(pcm: ByteArray): Double {
+        var sum = 0.0
+        var i = 0
+        while (i + 1 < pcm.size) {
+            val v = (pcm[i].toInt() and 0xff) or (pcm[i + 1].toInt() shl 8)
+            sum += v.toShort().toDouble() * v.toShort()
+            i += 2
+        }
+        return kotlin.math.sqrt(sum / maxOf(1, pcm.size / 2))
     }
 
     private companion object {

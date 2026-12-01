@@ -1,6 +1,8 @@
 package app.etranslator.qwen
 
+import android.content.Context
 import android.os.SystemClock
+import app.etranslator.R
 import android.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -31,7 +33,18 @@ import java.util.concurrent.atomic.AtomicInteger
 enum class Link { CONNECTING, READY, RETRYING }
 
 /** [chat]=true: model hội thoại (qwen-audio realtime) được ra lệnh làm phiên dịch, app tự chốt từng câu. */
-data class SessionConfig(val targetLang: String, val voice: String, val voiceClone: Boolean, val chat: Boolean = false)
+data class SessionConfig(
+    val targetLang: String,
+    val voice: String,
+    val voiceClone: Boolean,
+    val chat: Boolean = false,
+    /** Thuật ngữ nguồn -> đích của lĩnh vực đang chọn (LiveTranslate: corpus.phrases; chat: trong instructions). */
+    val phrases: Map<String, String> = emptyMap(),
+    /** Mô tả lĩnh vực (chỉ chat dùng). */
+    val domain: String = "",
+    /** Văn phong trang trọng (chỉ chat dùng). */
+    val formal: Boolean = true,
+)
 
 /** Token cộng dồn của một kết nối (server báo giá trị cộng dồn trong mỗi response.done). */
 data class Usage(val audioIn: Long = 0, val audioOut: Long = 0, val textOut: Long = 0) {
@@ -48,6 +61,8 @@ data class Usage(val audioIn: Long = 0, val audioOut: Long = 0, val textOut: Lon
  *   -> session.finish -> chờ session.finished -> đóng.
  */
 class QwenSession(
+    /** Chỉ để lấy chuỗi thông báo lỗi theo ngôn ngữ giao diện. */
+    private val context: Context,
     private val http: OkHttpClient,
     private val url: String,
     private val apiKey: String,
@@ -61,7 +76,8 @@ class QwenSession(
         fun onSourceText(itemId: String, text: String, final: Boolean)
         fun onTranslationText(itemId: String, text: String, final: Boolean)
         fun onPair(translationItemId: String, sourceItemId: String)
-        fun onAudio(pcm24k: ByteArray)
+        /** [itemId]: item bản dịch chứa audio này (nếu server gửi kèm). */
+        fun onAudio(itemId: String?, pcm24k: ByteArray)
         fun onUsage(total: Usage)
         fun onError(message: String, fatal: Boolean)
     }
@@ -74,6 +90,9 @@ class QwenSession(
     private var banked = Usage()
     private val pending = AtomicInteger() // số khối 100 ms đã gửi mà chưa chốt (chỉ dùng khi chat)
     @Volatile private var responseActive = false
+    /** Đã có câu chốt trong lúc model còn đang dịch câu trước: sẽ chốt và yêu cầu dịch khi câu trước xong. */
+    @Volatile private var deferred = false
+    @Volatile private var responseSince = 0L
     private var turns = 0
     private var current = Usage()
 
@@ -93,7 +112,7 @@ class QwenSession(
 
                     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                         webSocket.close(1000, null)
-                        if (code != 1000 && reason.isNotBlank()) listener.onError("Server đóng kết nối ($code): $reason", false)
+                        if (code != 1000 && reason.isNotBlank()) listener.onError(context.getString(R.string.err_server_closed, code, reason), false)
                         closed.complete(false)
                     }
 
@@ -105,9 +124,9 @@ class QwenSession(
                         val code = response?.code
                         val fatal = code == 401 || code == 403
                         if (fatal) {
-                            listener.onError("API key bị từ chối (HTTP $code). Kiểm tra key, region và quyền model.", true)
+                            listener.onError(context.getString(R.string.err_key_rejected, code), true)
                         } else if (code != null) {
-                            listener.onError("Kết nối thất bại (HTTP $code)", false)
+                            listener.onError(context.getString(R.string.err_connect, code), false)
                         }
                         closed.complete(fatal)
                     }
@@ -123,6 +142,7 @@ class QwenSession(
                     socket = null
                     pending.set(0)
                     responseActive = false
+                    deferred = false
                     banked += current
                     current = Usage()
                 }
@@ -151,17 +171,35 @@ class QwenSession(
      * Chỉ dùng khi chat: chốt đoạn vừa nói và yêu cầu dịch ([valid]=true), hoặc bỏ đoạn đó nếu chỉ là tiếng ồn.
      * Trả về true nếu đã gửi yêu cầu dịch.
      */
+    @Synchronized
     fun endUtterance(valid: Boolean): Boolean {
         if (!config.chat || !ready) return false
         val ws = socket ?: return false
-        if (pending.getAndSet(0) == 0) return false
+        if (deferred) return true // đã hẹn chốt: âm thanh mới cứ gộp vào câu đang chờ
+        if (pending.get() == 0) return false
         if (!valid) {
+            pending.set(0)
             ws.send("""{"type":"input_audio_buffer.clear"}""")
             return false
         }
+        // Chỉ một lượt dịch tại một thời điểm: gửi response.create khi model còn đang trả lời sẽ làm các lượt
+        // xếp hàng, dịch trễ rồi đọc dồn/đọc lặp. Câu mới được giữ trong buffer và chốt khi lượt trước xong.
+        // Phòng hờ mất response.done (mạng chập chờn): quá 30 s thì coi như lượt trước đã xong.
+        if (responseActive && SystemClock.elapsedRealtime() - responseSince > 30_000) responseActive = false
+        if (responseActive) {
+            deferred = true
+            return true
+        }
+        commitAndRespond(ws)
+        return true
+    }
+
+    private fun commitAndRespond(ws: WebSocket) {
+        pending.set(0)
+        responseSince = SystemClock.elapsedRealtime()
+        responseActive = true // đặt ngay, không chờ response.created, để câu kế tiếp không chen vào
         ws.send("""{"type":"input_audio_buffer.commit"}""")
         ws.send("""{"type":"response.create"}""")
-        return true
     }
 
     /** Kết thúc êm: session.finish, chờ session.finished (tối đa vài giây) rồi đóng hẳn. */
@@ -208,19 +246,28 @@ class QwenSession(
                 emitText(ev, "delta", final = false, source = false)
             "response.audio_transcript.done" -> emitText(ev, "transcript", final = true, source = false)
             "response.text.done" -> emitText(ev, "text", final = true, source = false)
-            "response.audio.delta" -> ev.str("delta")?.let { listener.onAudio(Base64.decode(it, Base64.DEFAULT)) }
+            "response.audio.delta" -> ev.str("delta")?.let { listener.onAudio(ev.str("item_id"), Base64.decode(it, Base64.DEFAULT)) }
             "response.created" -> responseActive = true
             "response.done" -> {
-                responseActive = false
                 if (config.chat) {
+                    synchronized(this) {
+                        responseActive = false
+                        if (deferred) {
+                            deferred = false
+                            commitAndRespond(ws)
+                            return
+                        }
+                    }
                     finished?.complete(Unit)
-                    // Model hội thoại giữ toàn bộ lịch sử; định kỳ mở phiên mới để ngữ cảnh không phình mãi.
-                    if (++turns >= 30 && pending.get() == 0) {
+                    // Model hội thoại giữ lịch sử và hay đọc lại bản dịch cũ khi lịch sử dài:
+                    // định kỳ mở phiên mới (mỗi lần mở tính 1 lượt vào giới hạn kết nối/phút).
+                    if (++turns >= MAX_CHAT_TURNS && pending.get() == 0) {
                         turns = 0
                         ws.close(1000, null)
                     }
                     return
                 }
+                responseActive = false
                 val usage = (ev["response"] as? JsonObject)?.get("usage") as? JsonObject ?: return
                 val inD = usage["input_tokens_details"] as? JsonObject
                 val outD = usage["output_tokens_details"] as? JsonObject
@@ -229,6 +276,11 @@ class QwenSession(
             }
             "session.finished" -> finished?.complete(Unit)
             "error" -> {
+                // Yêu cầu dịch bị từ chối thì sẽ không có response.done: mở khóa để câu sau còn được dịch.
+                if (config.chat) synchronized(this) {
+                    responseActive = false
+                    deferred = false // phần âm thanh đang chờ vẫn nằm trong buffer, câu sau sẽ chốt luôn
+                }
                 val err = ev["error"] as? JsonObject
                 val msg = err?.str("message") ?: ev.str("message") ?: text.take(200)
                 val code = err?.str("code") ?: ev.str("code")
@@ -243,6 +295,26 @@ class QwenSession(
         if (source) listener.onSourceText(id, t, final) else listener.onTranslationText(id, t, final)
     }
 
+    private fun chatInstructions(lang: String): String = buildString {
+        append("You are a professional interpreter. Translate ONLY the user's latest audio into $lang. ")
+        append("Speak ONLY the $lang translation of that latest audio. Never repeat or re-translate earlier turns. ")
+        append("Never answer questions, never add comments or explanations. If the latest audio contains no clear ")
+        append("speech (silence, noise, music), output nothing.")
+        if (config.domain.isNotBlank()) {
+            append(" Subject field: ${config.domain.trim()}. Use the standard, precise terminology of this field.")
+        }
+        append(
+            if (config.formal) " Use a formal, polite register (in Vietnamese address people as quý vị/ông/bà; " +
+                "in Chinese use 您)."
+            else " Use a natural, friendly conversational register (in Vietnamese use anh/chị/bạn; in Chinese use 你)."
+        )
+        if (config.phrases.isNotEmpty()) {
+            append(" Glossary - always translate these terms exactly as given: ")
+            append(config.phrases.entries.take(MAX_PROMPT_TERMS).joinToString("; ") { "${it.key} => ${it.value}" })
+            append(".")
+        }
+    }
+
     private fun sessionUpdate(): String = if (config.chat) chatSessionUpdate() else liveSessionUpdate()
 
     private fun chatSessionUpdate(): String = buildJsonObject {
@@ -255,11 +327,7 @@ class QwenSession(
         put("type", "session.update")
         putJsonObject("session") {
             putJsonArray("modalities") { add("text"); add("audio") }
-            put(
-                "instructions",
-                "You are a simultaneous interpreter. Translate everything the user says into $lang. " +
-                    "Speak ONLY the $lang translation. Never answer questions, never add comments or explanations.",
-            )
+            put("instructions", chatInstructions(lang))
             put("input_audio_format", "pcm16")
             put("output_audio_format", "pcm16")
             if (config.voice.isNotBlank()) put("voice", config.voice)
@@ -282,10 +350,22 @@ class QwenSession(
                 put("enable_voice_clone", true)
                 putJsonObject("voice_clone_options") { put("frequency", "once") }
             }
-            putJsonObject("translation") { put("language", config.targetLang) }
+            putJsonObject("translation") {
+                put("language", config.targetLang)
+                // Bảng thuật ngữ của lĩnh vực: cách duy nhất 3.8 nhận ngữ cảnh chuyên ngành (không có instructions).
+                if (config.phrases.isNotEmpty()) putJsonObject("corpus") {
+                    putJsonObject("phrases") { config.phrases.forEach { (k, v) -> put(k, v) } }
+                }
+            }
         }
     }.toString()
 
     private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject?.long(key: String) = (this?.get(key) as? JsonPrimitive)?.longOrNull ?: 0L
 }
+
+/** Số lượt dịch tối đa trên một kết nối của model hội thoại trước khi mở phiên mới (xóa lịch sử). */
+private const val MAX_CHAT_TURNS = 10
+
+/** Số thuật ngữ tối đa đưa vào instructions của model hội thoại (lệnh quá dài làm tốn token và chậm). */
+private const val MAX_PROMPT_TERMS = 150

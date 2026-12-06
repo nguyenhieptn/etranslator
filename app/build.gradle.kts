@@ -40,8 +40,12 @@ android {
         compose = true
     }
 
-    // Unit test chạy trên JVM: các API Android (Log, SystemClock...) trả giá trị mặc định thay vì ném lỗi.
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        // Unit test chạy trên JVM: các API Android (Log, SystemClock...) trả giá trị mặc định thay vì ném lỗi.
+        unitTests.isReturnDefaultValues = true
+        // Ảnh chụp màn hình (Robolectric) cần tài nguyên thật của app.
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 kotlin {
@@ -69,6 +73,11 @@ if (!sherpaAar.exists() || sha256(sherpaAar) != sherpaSha256) {
 dependencies {
     implementation(files(sherpaAar))
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // Chụp ảnh màn hình giao diện trên JVM, không cần điện thoại (xem ui/ScreenshotTest).
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.81.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.81.0")
 
     implementation(platform("androidx.compose:compose-bom:2025.09.00"))
     implementation("androidx.compose.ui:ui")
@@ -81,4 +90,11 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+}
+
+// Ảnh chụp màn hình chỉ chạy khi yêu cầu (chậm, và ghi file PNG):
+//   ./gradlew testDebugUnitTest -Pscreenshots     -> app/build/screenshots/
+tasks.withType<Test>().configureEach {
+    if (project.hasProperty("screenshots")) systemProperty("roborazzi.test.record", "true")
+    else exclude("**/ScreenshotTest*")
 }

@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaRecorder
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.SystemClock
 import app.etranslator.audio.MicCapture
 import app.etranslator.audio.PcmPlayer
@@ -18,6 +21,7 @@ import app.etranslator.data.Style
 import app.etranslator.data.MicSource
 import app.etranslator.data.Output
 import app.etranslator.data.SettingsStore
+import app.etranslator.diag.EventLog
 import app.etranslator.lang.LanguageGate
 import app.etranslator.lang.SameLangFilter
 import app.etranslator.lang.SpokenLangId
@@ -38,6 +42,7 @@ import okhttp3.Dns
 import okhttp3.OkHttpClient
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -63,6 +68,8 @@ data class UiState(
     val running: Boolean = false,
     val active: Direction? = null,
     val links: Map<Direction, Link> = emptyMap(),
+    /** Lý do kỹ thuật của lần rớt kết nối gần nhất, theo chiều; chỉ có trong lúc đang nối lại. */
+    val linkNotes: Map<Direction, String> = emptyMap(),
     val entries: List<Entry> = emptyList(),
     val error: String? = null,
     val costUsd: Double = 0.0,
@@ -108,6 +115,8 @@ class TranslatorEngine(private val app: Context) {
     private var costBase = 0.0
     private val audioManager = app.getSystemService(AudioManager::class.java)
     @Volatile private var scoActive = false
+    private val connectivity = app.getSystemService(ConnectivityManager::class.java)
+    private var netWatch: ConnectivityManager.NetworkCallback? = null
 
     fun setMode(mode: Mode) = _state.update { if (it.running) it else it.copy(mode = mode) }
 
@@ -198,9 +207,77 @@ class TranslatorEngine(private val app: Context) {
             return fail(app.getString(R.string.err_mic_open))
         }
         _state.update {
-            it.copy(running = true, active = active, error = notice, links = emptyMap(), heardLang = null, hearing = false)
+            it.copy(
+                running = true, active = active, error = notice, links = emptyMap(), linkNotes = emptyMap(),
+                heardLang = null, hearing = false,
+            )
         }
+        EventLog.log(
+            "engine",
+            "start mode=$mode dir=$startDir engine=${s.engine} ${s.theirLang}<>${s.myLang} domain=${s.domain} " +
+                "vad=${s.clientVad}/${s.neuralVad} lid=${s.edgeLangId} net=${describeNetwork()}",
+        )
+        watchNetwork()
         newLegs.values.forEach { it.session.start() }
+    }
+
+    private fun describeNetwork(): String = runCatching {
+        describe(connectivity.getNetworkCapabilities(connectivity.activeNetwork))
+    }.getOrDefault("?")
+
+    private fun describe(caps: NetworkCapabilities?): String = when {
+        caps == null -> "none"
+        else -> buildString {
+            append(
+                when {
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+                    else -> "other"
+                }
+            )
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) append("+vpn")
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) append(" (not validated)")
+        }
+    }
+
+    /**
+     * Theo dõi mạng mặc định trong lúc chạy: ghi nhật ký để đối chiếu với các lần rớt kết nối,
+     * và có mạng lại thì cho các session nối lại ngay thay vì chờ hết thời gian lùi.
+     */
+    private fun watchNetwork() {
+        if (netWatch != null) return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            private var last: String? = null
+            private var initial = true
+
+            override fun onAvailable(network: Network) {
+                EventLog.log("net", "available $network")
+                // Lần gọi đầu chỉ báo mạng hiện có lúc đăng ký, không phải "mạng vừa có lại".
+                if (initial) initial = false else legs.values.forEach { it.session.kick() }
+            }
+
+            override fun onLost(network: Network) {
+                last = null
+                EventLog.log("net", "lost $network")
+            }
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                val now = "$network ${describe(caps)}"
+                if (now != last) {
+                    last = now
+                    EventLog.log("net", now)
+                }
+            }
+        }
+        runCatching {
+            connectivity.registerDefaultNetworkCallback(cb)
+            netWatch = cb
+        }.onFailure { EventLog.log("net", "watch failed: $it") }
+    }
+
+    private fun unwatchNetwork() {
+        netWatch?.let { cb -> runCatching { connectivity.unregisterNetworkCallback(cb) } }
+        netWatch = null
     }
 
     private fun endUtterance(speechMs: Int) {
@@ -281,7 +358,17 @@ class TranslatorEngine(private val app: Context) {
         legs = emptyMap()
         active = null
         costBase += old.values.sumOf { it.usage.usd }
-        _state.update { it.copy(running = false, active = null, links = emptyMap(), costUsd = costBase, hearing = false) }
+        unwatchNetwork()
+        EventLog.log(
+            "engine",
+            "stop " + old.values.joinToString("; ") {
+                "${it.dir} tokens in=${it.usage.audioIn} out=${it.usage.audioOut} text=${it.usage.textOut}"
+            } + "; cost=" + String.format(Locale.US, "%.4f", old.values.sumOf { it.usage.usd }) +
+                " USD; blocked=${droppedMs.get() / 1000} s",
+        )
+        _state.update {
+            it.copy(running = false, active = null, links = emptyMap(), linkNotes = emptyMap(), costUsd = costBase, hearing = false)
+        }
         old.values.forEach { leg ->
             scope.launch {
                 leg.session.finish() // lấy nốt bản dịch của câu cuối
@@ -303,6 +390,7 @@ class TranslatorEngine(private val app: Context) {
         if (previous == direction) return
         previous?.let { legs[it] }?.session?.endUtterance(true)
         active = direction
+        EventLog.log("engine", "active=$direction")
         gate?.reset()
         val s = current
         if (direction != null && s != null) {
@@ -338,7 +426,10 @@ class TranslatorEngine(private val app: Context) {
         audioManager.mode = AudioManager.MODE_NORMAL
     }
 
-    private fun fail(message: String) = _state.update { it.copy(error = message) }
+    private fun fail(message: String) {
+        EventLog.log("engine", "error: $message")
+        _state.update { it.copy(error = message) }
+    }
 
     private fun upsert(dir: Direction, itemId: String, isSource: Boolean, text: String, final: Boolean) {
         _state.update { st ->
@@ -386,7 +477,7 @@ class TranslatorEngine(private val app: Context) {
         val player = PcmPlayer(app, toSpeaker = toSpeaker, voiceCall = btMic, onLevel = { _outLevel.value = it })
         @Volatile var usage = Usage()
         val session = QwenSession(
-            app, http, s.realtimeUrl(), s.apiKey,
+            "$dir $source>$target", { id, args -> app.getString(id, *args) }, http, s.realtimeUrl(), s.apiKey,
             SessionConfig(
                 targetLang = target,
                 voice = if (chat) s.audioVoice else s.voice,
@@ -400,6 +491,9 @@ class TranslatorEngine(private val app: Context) {
         )
 
         private val isCurrent get() = legs[dir] === this
+
+        /** Lỗi không nghiêm trọng gần nhất của chiều này đang hiện trên băng lỗi: nối lại được thì tự gỡ. */
+        @Volatile private var shownError: String? = null
 
         // Lớp 1: bỏ bản dịch của câu gốc đã ở ngôn ngữ đích. Audio của bản dịch chưa rõ câu gốc
         // được giữ tối đa HOLD_MS chờ phiên âm câu gốc, quá hạn thì phát (thà phát nhầm còn hơn mất).
@@ -421,8 +515,15 @@ class TranslatorEngine(private val app: Context) {
             }
         }
 
-        override fun onLink(link: Link) {
-            if (isCurrent) _state.update { it.copy(links = it.links + (dir to link)) }
+        override fun onLink(link: Link, detail: String?) {
+            if (!isCurrent) return
+            _state.update { st ->
+                st.copy(
+                    links = st.links + (dir to link),
+                    linkNotes = if (link == Link.READY || detail == null) st.linkNotes - dir else st.linkNotes + (dir to detail),
+                    error = if (link == Link.READY && st.error != null && st.error == shownError) null else st.error,
+                )
+            }
         }
 
         override fun onSourceText(itemId: String, text: String, final: Boolean) {
@@ -484,6 +585,8 @@ class TranslatorEngine(private val app: Context) {
 
         override fun onError(message: String, fatal: Boolean) {
             if (!isCurrent) return
+            EventLog.log("$dir", "error shown: $message")
+            shownError = message.takeUnless { fatal }
             _state.update { it.copy(error = message) }
             if (fatal) stop()
         }

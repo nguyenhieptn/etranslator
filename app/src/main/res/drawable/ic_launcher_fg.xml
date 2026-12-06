@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Sinh bởi tools/gen_brand_assets.py từ docs/brand/gen_logo.py; không sửa tay. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group
-        android:scaleX="2.2"
-        android:scaleY="2.2"
-        android:translateX="27.6"
-        android:translateY="27.6">
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="24" android:translateY="24" android:scaleX="0.625" android:scaleY="0.625">
+        <path android:pathData="M8,24 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" android:fillColor="#FF0E0E10" />
+        <path android:pathData="M62,24 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" android:fillColor="#FF0E0E10" />
+        <path android:pathData="M22.041,49.25 A11.5,13.5 30 1,0 41.959,60.75 A11.5,13.5 30 1,0 22.041,49.25 Z" android:fillColor="#FF0E0E10" />
+        <path android:pathData="M29.07 66.75 L19.16 69.26 L21.60 60.07 Z" android:fillColor="#FF0E0E10" android:strokeColor="#FF0E0E10" android:strokeWidth="2" android:strokeLineJoin="round" />
+        <path android:pathData="M54.041,60.75 A11.5,13.5 -30 1,0 73.959,49.25 A11.5,13.5 -30 1,0 54.041,60.75 Z" android:fillColor="#FF0E0E10" />
+        <path android:pathData="M66.93 66.75 L76.84 69.26 L74.40 60.07 Z" android:fillColor="#FF0E0E10" android:strokeColor="#FF0E0E10" android:strokeWidth="2" android:strokeLineJoin="round" />
+        <path android:pathData="M43.6 72.0 h8.8 a2.1 2.1 0 0 1 1.6 3.5 l-4.2 4.6 a2.5 2.5 0 0 1 -3.6 0 l-4.2 -4.6 a2.1 2.1 0 0 1 1.6 -3.5 Z" android:fillColor="#FF0E0E10" />
     </group>
 </vector>

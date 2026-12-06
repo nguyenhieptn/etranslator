@@ -66,7 +66,8 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
 - Endpoint/region/key để trong cấu hình để đổi Singapore ⇄ Beijing (`dashscope.aliyuncs.com`) không cần sửa code.
 
 ### Mã nguồn (`app/src/main/java/app/etranslator/`)
-- `qwen/QwenSession.kt`: 1 session dịch 1 chiều, tự reconnect (backoff 1→30 s).
+- `qwen/QwenSession.kt`: 1 session dịch 1 chiều, tự reconnect (xem mục "Rớt kết nối & nhật ký sự kiện").
+- `diag/EventLog.kt`: nhật ký sự kiện kỹ thuật ra file (kết nối, lỗi, mạng, token mỗi phiên).
 - `audio/MicCapture.kt`: mic điện thoại 16 kHz + VAD (Silero qua `audio/SpeechDetector.kt`, dự phòng theo năng lượng). `audio/PcmPlayer.kt`: phát 24 kHz, ép loa ngoài hoặc theo tai nghe.
 - `TranslatorEngine.kt`: điều phối chế độ/chiều/chống vọng/ước tính chi phí. `TranslatorService.kt`: foreground service microphone.
 - `data/Settings.kt`: cấu hình + mã hóa API key. `ui/`: màn chính và Cài đặt (Compose).
@@ -76,6 +77,39 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
   để chuyển, chạm nút đang sáng để dừng. Mỗi chiều có micro riêng (`micSource`/`speakMic`): đổi chiều mà khác
   micro thì đóng/mở lại MicCapture và định tuyến SCO (`TranslatorEngine.setActive`).
 - Màn chính: thanh âm lượng micro (`micLevel`) và loa (`outLevel`) trên nút đang hoạt động; cỡ chữ `textSize`.
+- `ui/Theme.kt`, `ui/BrandMark.kt`, `ui/Components.kt`: bảng màu, logo, bong bóng thoại và các thành phần dùng chung
+  (xem mục "Giao diện EXPanda").
+
+### Chạy ngầm & thanh thông báo (thêm 12/2026)
+- App vẫn thu/dịch khi tắt màn hình hoặc chuyển app (foreground service). Trong lúc chạy luôn có thanh thông báo
+  (`TranslatorService`, kênh `running`, mức mặc định, không âm): chiều đang dịch + tình trạng kết nối, đồng hồ đã chạy,
+  nút Dừng; nội dung đi theo `engine.state`. Kênh cũ `translating` (mức LOW) bị xóa khi service khởi tạo.
+- Quyền `POST_NOTIFICATIONS` (Android 13+): xin mỗi lần bấm chạy nếu còn thiếu, KỂ CẢ khi đã có quyền micro
+  (lỗi cũ: chỉ xin kèm quyền micro nên S25 chạy ngầm mà không có thông báo nào). Thông báo bị tắt thì màn chính hiện
+  dòng nhắc + nút mở cài đặt thông báo của app.
+- Vuốt app khỏi danh sách đa nhiệm (`onTaskRemoved`) = dừng dịch. Muốn chạy ngầm thì bấm Home/tắt màn hình.
+
+### Rớt kết nối & nhật ký sự kiện (thêm 12/2026)
+- Chấm trạng thái ở màn chính theo CHIỀU ĐANG DÙNG (chiều mở sẵn còn lại có rớt cũng không báo): xanh = sẵn sàng,
+  vàng = đang nối, đỏ "mất kết nối, đang thử lại…" = nối lại đã hỏng và đang chờ thử tiếp. Lúc đang nối lại, lý do
+  kỹ thuật của lần rớt (nguyên văn) hiện thành một nhãn nhỏ; băng lỗi tạm thời tự gỡ khi nối lại được.
+- Chính sách nối lại (`qwen/Reconnect.kt`, `Backoff`): kết nối đã sẵn sàng >30 s mà rớt thì nối lại NGAY; nối lại hỏng
+  thì chờ 1→2→4…→30 s; close 1007 (giới hạn 10 kết nối/phút) chờ ít nhất 10 s. Có mạng lại
+  (`ConnectivityManager` callback trong `TranslatorEngine`) thì bỏ thời gian chờ (`QwenSession.kick`).
+- Âm thanh thu trong lúc đang nối/nối lại được giữ (≤8 s gần nhất, ≤15 s tuổi) và gửi bù sau `session.updated`
+  (`AudioBacklog`; chỉ LiveTranslate, model hội thoại không gửi bù). Âm thanh đã gửi vào socket chết thì vẫn mất.
+- Không coi là lỗi (không hiện băng đỏ, nối lại ngay): server đóng với "no semantic result after merged audio
+  exceeded 60s", và việc model hội thoại tự mở phiên mới sau `MAX_CHAT_TURNS`.
+- Tài liệu Alibaba (đọc 12/2026) KHÔNG nêu thời gian chờ khi rảnh, thời lượng tối đa của một phiên hay yêu cầu
+  heartbeat; chỉ nêu close 1007 và thông báo 60 s ở trên. Muốn biết lý do rớt thật thì xem nhật ký.
+- Nhật ký: `files/logs/events.log` (đầy 1 MB đổi thành `events.1.log`), cũng ra logcat tag `eTranslator`. Ghi: mỗi lần
+  nối (thời gian bắt tay), lý do rớt + đã sẵn sàng bao lâu + số giây audio đã gửi, sự kiện `error`, thay đổi mạng,
+  token và chi phí mỗi phiên. KHÔNG ghi nội dung câu nói/bản dịch hay API key. Đọc:
+  `adb shell run-as app.etranslator cat files/logs/events.log`
+- Logcat của S25 chỉ giữ ~20 phút (bộ đệm main 5 MB). Lịch sử dùng micro 7 ngày:
+  `adb shell dumpsys appops --history --include-discrete 5000 --package app.etranslator`; lưu lượng mạng:
+  `adb shell dumpsys netstats --full detail`.
+- Test: `qwen/QwenSessionTest` chạy session thật với server WebSocket giả (MockWebServer).
 
 ### Lọc câu đã ở ngôn ngữ đích (thêm 12/2026)
 Vấn đề: chế độ Nghe Trung→Việt thu cả người Việt nói chen; ở 3.8 ngôn ngữ nguồn tự nhận diện nên câu tiếng Việt
@@ -108,8 +142,31 @@ vẫn bị gửi, tính phí và "dịch" Việt→Việt. Mỗi chiều dịch 
   + ≤150 thuật ngữ trong `instructions`. Lĩnh vực chọn ở màn chính (khi đang dừng) hoặc Cài đặt.
 - Mỗi engine một API key riêng (`liveKey`, `audioKey`); key cũ `api_key_enc` tự chuyển theo tiền tố `sk-sp-`.
 
+### Giao diện EXPanda (thêm 12/2026)
+Áp dụng `docs/brand/brand-identity.md` và phần đã có của `docs/ux/ux-spec.md`. Mới đổi phần nhìn và tên hiển thị;
+các tính năng "mới" trong ux-spec (Học, Tôi, Đối diện, đăng nhập, số phút) CHƯA làm.
+- Màu (`ui/Theme.kt`, `ExpandaTheme`): chỉ đen, trắng, xám của thương hiệu; KHÔNG dùng màu động của Android.
+  Sáng/tối mặc định theo hệ thống; nút nhỏ ◐ trên thanh đầu màn Dịch (`ui/DisplayMenu.kt`) cho chọn Giao diện
+  (theo hệ thống/sáng/tối) và Ngôn ngữ giao diện, áp dụng ngay, dùng được cả lúc đang dịch; Cài đặt > Hiển thị cũng có
+  (áp dụng khi bấm Lưu). Sáng/tối riêng của app dùng `UiModeManager.setApplicationNightMode` (`ui/UiTheme.kt`, hệ thống
+  tự lưu, Activity dựng lại) chứ không đổi màu trong Compose, để nền lúc khởi động (`res/values{,-night}/themes.xml`)
+  và màu icon thanh trạng thái cũng đi theo.
+- Ba màu chức năng (Trúc, Hổ phách, Đỏ) chỉ báo trạng thái, luôn kèm hình và chữ: `StatusMark` (chấm đặc = sẵn sàng,
+  vòng hở quay = đang nối, gạch chéo = mất kết nối, hai vạch = tạm ngưng). Nút đang hoạt động đảo màu nên chọn sắc độ
+  bằng `statusColorsOn(màu nền)`, không theo giao diện sáng/tối.
+- Bản ghi: lời của họ là bong bóng sáng bên trái, lời của tôi là bong bóng đảo màu bên phải (`BubbleShape`, đuôi như
+  mảng mắt của logo). Câu cũ chỉ nhạt chữ (alpha 0,84 để chữ phụ vẫn đạt 4,5:1), không làm nhạt nền.
+- Đang dịch thì phần chuẩn bị (Nghe/Hội thoại, cặp ngôn ngữ, lĩnh vực) thu lại. Cặp ngôn ngữ đổi được ngay trên màn Dịch.
+- Logo: `tools/gen_brand_assets.py` sinh các vector drawable (biểu tượng, chữ, icon app, icon thông báo) từ thông số trong
+  `docs/brand/gen_logo.py`; không sửa tay các file đó. Chữ EXPanda là hình vẽ, không gõ bằng phông. Trên nền tối, biểu tượng
+  nằm trong ô trắng (`Lockup`), không đảo màu.
+- Hoạt ảnh lặp vô hạn phải KẾT THÚC ở trạng thái nhìn rõ nhất: máy bật "xóa hiệu ứng động" thì Compose nhảy tới giá trị cuối.
+- Màn hình tách phần vẽ khỏi engine/nơi lưu (`TranslateScreen`, `SettingsContent`, `GlossaryContent`) để chụp ảnh trên JVM:
+  `./gradlew testDebugUnitTest -Pscreenshots` (Robolectric + Roborazzi, 411 × 891 dp như S25 Ultra) ghi vào
+  `app/build/screenshots/`. Phông trong ảnh là của Robolectric, không phải của One UI. Không có `-Pscreenshots` thì bỏ qua.
+
 ### Giao diện đa ngôn ngữ (thêm 12/2026)
-- Tên app: eTranslator. Chuỗi giao diện nằm ở `res/values` (tiếng Anh, mặc định), `values-vi`, `values-zh-rCN`;
+- Tên hiển thị: EXPanda (`app_name`; mã gói vẫn là `app.etranslator`). Chuỗi giao diện nằm ở `res/values` (tiếng Anh, mặc định), `values-vi`, `values-zh-rCN`;
   thêm/sửa chuỗi phải sửa đủ cả 3. Không viết chuỗi hiển thị cứng trong Kotlin.
   Các file strings.xml được SINH bởi `python3 tools/gen_strings.py app/src/main/res`: sửa bảng trong script rồi chạy lại.
 - Chọn ngôn ngữ giao diện trong Cài đặt (Android 13+, `ui/UiLanguage.kt` dùng LocaleManager; cũng có trong cài đặt

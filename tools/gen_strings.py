@@ -3,7 +3,7 @@ import os, sys
 from xml.sax.saxutils import escape
 
 S = [
-    ("app_name", "eTranslator", "eTranslator", "eTranslator"),
+    ("app_name", "EXPanda", "EXPanda", "EXPanda"),
     ("action_close", "Đóng", "Close", "关闭"),
     ("action_stop", "Dừng", "Stop", "停止"),
     ("action_end", "Kết thúc", "End", "结束"),
@@ -14,7 +14,9 @@ S = [
     ("settings", "Cài đặt", "Settings", "设置"),
     ("mode_listen", "Nghe", "Listen", "聆听"),
     ("mode_conversation", "Hội thoại", "Conversation", "对话"),
-    ("domain_chip", "Lĩnh vực: %1$s ▾", "Field: %1$s ▾", "领域：%1$s ▾"),
+    ("domain_chip", "Lĩnh vực: %1$s", "Field: %1$s", "领域：%1$s"),
+    ("lang_pair", "%1$s ⇄ %2$s", None, None),
+    ("lang_pair_title", "Cặp ngôn ngữ", "Language pair", "语言对"),
     ("btn_speak_title", "Nói", "Speak", "说"),
     ("btn_listen_title", "Nghe", "Listen", "听"),
     ("dir_subtitle", "%1$s → %2$s · %3$s", None, None),
@@ -35,7 +37,7 @@ S = [
     ("out_speaker_lc", "loa ngoài", "speaker", "扬声器"),
     ("out_headphone_lc", "tai nghe", "headphones", "耳机"),
     ("transcript_empty", "Bản dịch sẽ hiện ở đây.", "Translations will appear here.", "译文将显示在这里。"),
-    ("status_idle_listen", "Chưa chạy.", "Not running.", "未运行。"),
+    ("status_idle_listen", "Chạm Nghe hoặc Nói để bắt đầu.", "Tap Listen or Speak to start.", "点击“听”或“说”开始。"),
     ("status_idle_conv", "Bấm \"Họ nói\" hoặc \"Tôi nói\" để bắt đầu.", "Tap \"They speak\" or \"I speak\" to start.", "点击“对方说”或“我说”开始。"),
     ("link_name_listen", "Kết nối", "Connection", "连接"),
     ("link_me", "Tôi", "Me", "我"),
@@ -73,9 +75,10 @@ S = [
     ("domain_legal", "Pháp lý – hành chính", "Legal – administrative", "法律 – 行政"),
     ("domain_finance", "Tài chính – ngân hàng", "Finance – banking", "金融 – 银行"),
     ("domain_custom", "Tùy chỉnh", "Custom", "自定义"),
-    ("set_engine", "① Engine dịch", "① Translation engine", "① 翻译引擎"),
+    ("set_engine", "Engine dịch", "Translation engine", "翻译引擎"),
     ("set_engine_active", "Đang dùng", "In use", "当前使用"),
-    ("set_no_key", "  · chưa có key", "  · no key", "  · 未设置密钥"),
+    ("set_engine_config", "Cấu hình từng engine", "Set up each engine", "各引擎配置"),
+    ("set_no_key", "Engine đang chọn chưa có API key.", "The selected engine has no API key yet.", "所选引擎尚未设置 API 密钥。"),
     ("live_desc", "Model dịch chuyên dụng: dịch liên tục trong khi đang nói, có clone giọng. Trả theo lượng dùng, khoảng 1–1,8 USD/giờ.",
      "Dedicated translation model: translates continuously while people speak, supports voice cloning. Pay-as-you-go, about 1–1.8 USD/hour.",
      "专用翻译模型：边说边译，支持声音复刻。按量计费，约 1–1.8 美元/小时。"),
@@ -90,8 +93,7 @@ S = [
      "The translation is spoken in a voice like the speaker's (sampled once per session).", "译文用与说话人相似的声音播放（每次会话采样一次）。"),
     ("live_domain_hint", "Lĩnh vực: engine này chỉ nhận bảng thuật ngữ (đúng từ chuyên ngành), không đổi được văn phong.",
      "Field: this engine only accepts a glossary (correct terms); it cannot change the style.", "领域：该引擎只接受术语表（保证专业用词），无法改变语体。"),
-    ("advanced_open", "▾ Nâng cao", "▾ Advanced", "▾ 高级"),
-    ("advanced_closed", "▸ Nâng cao", "▸ Advanced", "▸ 高级"),
+    ("advanced", "Nâng cao", "Advanced", "高级"),
     ("model", "Model", "Model", "模型"),
     ("custom_url", "URL WebSocket tùy chỉnh", "Custom WebSocket URL", "自定义 WebSocket URL"),
     ("custom_url_hint", "Để trống thì dùng địa chỉ mặc định.", "Leave empty for the default address.", "留空则使用默认地址。"),
@@ -106,12 +108,12 @@ S = [
      "正式：quý vị/ông/bà、您。随意：anh/chị/bạn、你。领域：同时使用领域描述和术语表。"),
     ("key_saved", "Lưu mã hóa trên máy bằng Android Keystore.", "Stored encrypted on this device with Android Keystore.", "使用 Android Keystore 加密保存在本机。"),
     ("key_empty", "Chưa nhập.", "Not set.", "未填写。"),
-    ("set_lang", "② Ngôn ngữ & lĩnh vực", "② Languages & field", "② 语言与领域"),
+    ("set_lang", "Ngôn ngữ & lĩnh vực", "Languages & field", "语言与领域"),
     ("my_lang", "Tôi nói / nghe tiếng", "I speak / hear", "我说/听的语言"),
     ("their_lang", "Người đối diện nói / nghe tiếng", "The other person speaks / hears", "对方说/听的语言"),
     ("domain", "Lĩnh vực", "Field", "领域"),
-    ("open_glossary", "▸ Thuật ngữ & mô tả lĩnh vực", "▸ Glossary & field description", "▸ 术语与领域描述"),
-    ("set_audio", "③ Micro & loa", "③ Microphone & speaker", "③ 麦克风与扬声器"),
+    ("open_glossary", "Thuật ngữ & mô tả lĩnh vực", "Glossary & field description", "术语与领域描述"),
+    ("set_audio", "Micro & loa", "Microphone & speaker", "麦克风与扬声器"),
     ("audio_listen", "Chế độ Nghe (họ nói → %1$s)", "Listen mode (they speak → %1$s)", "聆听模式（对方说 → %1$s）"),
     ("mic", "Micro", "Microphone", "麦克风"),
     ("play_to", "Phát bản dịch ra", "Play translation on", "译文播放到"),
@@ -124,7 +126,7 @@ S = [
     ("bt_mic_hint", "Micro tai nghe Bluetooth làm giảm chất lượng âm thanh trong tai nghe khi đang thu. Không có tai nghe thì app tự dùng micro điện thoại.",
      "A Bluetooth headset mic lowers headphone audio quality while recording. Without a headset the phone mic is used.",
      "使用蓝牙耳机麦克风收音时耳机音质会下降。未连接耳机时自动使用手机麦克风。"),
-    ("set_filter", "④ Lọc & tiết kiệm", "④ Filtering & savings", "④ 过滤与节省"),
+    ("set_filter", "Lọc & tiết kiệm", "Filtering & savings", "过滤与节省"),
     ("neural_vad", "Chỉ gửi khi có giọng người (AI)", "Send only when someone speaks (AI)", "仅在有人说话时发送（AI）"),
     ("neural_vad_hint", "Phân biệt giọng người với tiếng ồn (quạt, xe, đám đông xa): không ai nói thì không gửi, không tốn token.",
      "Tells voices from noise (fans, traffic, distant crowds): nothing is sent when nobody speaks, so no tokens are used.",
@@ -142,7 +144,7 @@ S = [
     ("vad", "Lọc khoảng lặng (VAD)", "Silence filter (VAD)", "静音过滤（VAD）"),
     ("vad_hint", "Tắt thì gửi liên tục cả lúc im lặng (tốn token). Engine Audio Realtime luôn bật.",
      "When off, audio is sent continuously even in silence (uses tokens). Always on for Audio Realtime.", "关闭后静音时也持续发送（消耗 token）。Audio Realtime 引擎始终开启。"),
-    ("set_display", "⑤ Hiển thị", "⑤ Display", "⑤ 显示"),
+    ("set_display", "Hiển thị", "Display", "显示"),
     ("show_source", "Hiện câu gốc", "Show original speech", "显示原文"),
     ("show_source_hint", "Hiện cả lời gốc phía trên bản dịch.", "Show the original speech above the translation.", "在译文上方显示原文。"),
     ("show_pinyin", "Hiện pinyin cho tiếng Trung", "Show pinyin for Chinese", "中文显示拼音"),
@@ -150,6 +152,11 @@ S = [
      "Shows tone-marked pinyin under Chinese text to help you learn. Characters with several readings may be wrong.",
      "在中文下方显示带声调的拼音，方便学习。多音字的读音可能不准确。"),
     ("ui_language", "Ngôn ngữ giao diện", "App language", "界面语言"),
+    ("theme", "Giao diện", "Appearance", "外观"),
+    ("theme_system", "Theo hệ thống", "System default", "跟随系统"),
+    ("theme_light", "Sáng", "Light", "浅色"),
+    ("theme_dark", "Tối", "Dark", "深色"),
+    ("display_menu", "Giao diện và ngôn ngữ", "Appearance and language", "外观与语言"),
     ("ui_lang_system", "Theo hệ thống", "System default", "跟随系统"),
     ("ui_lang_hint", "Áp dụng khi bấm Lưu.", "Applied when you tap Save.", "点击“保存”后生效。"),
     ("glossary_title", "Thuật ngữ & lĩnh vực", "Glossary & fields", "术语与领域"),
@@ -167,8 +174,7 @@ S = [
      "%1$d terms. Left: the %2$s term as spoken; right: its %3$s translation.", "共 %1$d 条术语。左边是说话人使用的%2$s词语，右边是对应的%3$s译法。"),
     ("add_term", "Thêm / sửa thuật ngữ", "Add / update term", "添加/修改术语"),
     ("delete_term", "Xóa %1$s", "Delete %1$s", "删除 %1$s"),
-    ("bulk_open", "▾ Dán nhiều dòng", "▾ Paste multiple lines", "▾ 批量粘贴"),
-    ("bulk_closed", "▸ Dán nhiều dòng", "▸ Paste multiple lines", "▸ 批量粘贴"),
+    ("bulk_paste", "Dán nhiều dòng", "Paste multiple lines", "批量粘贴"),
     ("bulk_label", "Mỗi dòng: nguồn = đích", "One per line: source = target", "每行：原文 = 译文"),
     ("bulk_add", "Thêm các dòng", "Add lines", "添加这些行"),
     ("reset_domain", "Khôi phục mặc định cho lĩnh vực %1$s", "Restore defaults for %1$s", "恢复“%1$s”的默认设置"),
@@ -184,8 +190,14 @@ S = [
     ("err_key_rejected", "API key bị từ chối (HTTP %1$d). Kiểm tra key, region và quyền model.", "API key rejected (HTTP %1$d). Check the key, region and model access.", "API 密钥被拒绝（HTTP %1$d）。请检查密钥、地域和模型权限。"),
     ("err_connect", "Kết nối thất bại (HTTP %1$d)", "Connection failed (HTTP %1$d)", "连接失败（HTTP %1$d）"),
     ("notif_channel", "Đang dịch", "Translating", "翻译中"),
-    ("notif_title", "Đang dịch trực tiếp", "Live translation running", "正在实时翻译"),
+    ("notif_title", "EXPanda đang dịch", "EXPanda is translating", "EXPanda 正在翻译"),
     ("notif_text", "Micro đang bật. Chạm để mở app.", "Microphone is on. Tap to open the app.", "麦克风已开启。点击打开应用。"),
+    ("notif_dir", "%1$s: %2$s → %3$s", None, None),
+    ("notif_with_status", "%1$s · %2$s", None, None),
+    ("notif_off", "Thông báo của app đang tắt nên không có thanh báo \"đang dịch\" khi app chạy ngầm.",
+     "App notifications are off, so there is no \"translating\" bar while the app runs in the background.",
+     "应用通知已关闭，后台运行时不会显示“正在翻译”通知。"),
+    ("action_turn_on", "Bật", "Turn on", "开启"),
 ]
 
 def esc(t):
@@ -201,8 +213,6 @@ for folder, col in (("values", 2), ("values-vi", 1), ("values-zh-rCN", 3)):
         text = row[col] if row[col] is not None else row[2] if row[2] is not None else row[1]
         attrs = ' formatted="false"' if False else ""
         lines.append(f'    <string name="{name}"{attrs}>{esc(text)}</string>')
-    if folder == "values":
-        lines.append('    <color name="ic_launcher_bg">#1565C0</color>')
     lines.append("</resources>")
     open(f"{res}/{folder}/strings.xml", "w").write("\n".join(lines) + "\n")
 print(len(S), "strings")

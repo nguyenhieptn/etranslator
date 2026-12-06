@@ -1,14 +1,14 @@
 package app.etranslator.qwen
 
-import android.content.Context
 import android.os.SystemClock
-import app.etranslator.R
 import android.util.Base64
+import app.etranslator.R
+import app.etranslator.diag.EventLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -55,23 +55,32 @@ data class Usage(val audioIn: Long = 0, val audioOut: Long = 0, val textOut: Lon
 }
 
 /**
- * Một session dịch một chiều tới qwen3.8-livetranslate-flash-realtime, tự kết nối lại khi rớt.
+ * Một session dịch một chiều tới qwen3.8-livetranslate-flash-realtime, tự kết nối lại khi rớt
+ * (nối lại ngay nếu kết nối đang chạy ổn, sau đó chờ tăng dần; âm thanh trong lúc nối lại được gửi bù).
  * Giao thức 3.8 (KHÔNG dùng field/event của 3.5):
  *   session.created -> gửi session.update -> chờ session.updated -> input_audio_buffer.append ...
  *   -> session.finish -> chờ session.finished -> đóng.
  */
 class QwenSession(
-    /** Chỉ để lấy chuỗi thông báo lỗi theo ngôn ngữ giao diện. */
-    private val context: Context,
+    /** Nhãn của session trong nhật ký, vd. "THEM zh>vi". */
+    private val tag: String,
+    /** Lấy chuỗi thông báo lỗi theo ngôn ngữ giao diện. */
+    private val strings: Strings,
     private val http: OkHttpClient,
     private val url: String,
     private val apiKey: String,
     private val config: SessionConfig,
     private val scope: CoroutineScope,
     private val listener: Listener,
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
+    fun interface Strings {
+        fun get(id: Int, vararg args: Any): String
+    }
+
     interface Listener {
-        fun onLink(link: Link)
+        /** [detail]: lý do kỹ thuật của lần rớt gần nhất (khi đang nối lại), để hiện cho người dùng. */
+        fun onLink(link: Link, detail: String?)
         /** final=false: [text] là đoạn nối thêm; final=true: [text] là toàn văn. */
         fun onSourceText(itemId: String, text: String, final: Boolean)
         fun onTranslationText(itemId: String, text: String, final: Boolean)
@@ -96,49 +105,105 @@ class QwenSession(
     private var turns = 0
     private var current = Usage()
 
+    /** Đang chạy (giữa start() và finish()), kể cả lúc đang nối lại. */
+    @Volatile private var running = false
+    /** Bỏ thời gian chờ nối lại đang dở (xem [kick]). */
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    @Volatile private var kickedAt = Long.MIN_VALUE
+    /** Âm thanh đến trong lúc chưa sẵn sàng, gửi bù khi nối xong. Khóa này cũng giữ thứ tự gửi bù trước, gửi mới sau. */
+    private val backlogLock = Any()
+    private val backlog = AudioBacklog(BACKLOG_CHUNKS, BACKLOG_MAX_AGE_MS, clock)
+    /** Số khối 100 ms đã gửi / phải bỏ vì nghẽn mạng trên kết nối hiện tại (để ghi nhật ký). */
+    private val sent = AtomicInteger()
+    private val skipped = AtomicInteger()
+    /** App tự đóng để mở phiên mới (model hội thoại): không phải sự cố. */
+    @Volatile private var refreshing = false
+    /** Server vừa báo sẽ đóng theo đúng quy ước (hết 60 s không có lời nói): không phải sự cố. */
+    @Volatile private var expectClose = false
+
+    /** Vì sao một kết nối kết thúc. */
+    private class Drop(
+        val reason: String,
+        /** Không nên thử lại (API key bị từ chối). */
+        val fatal: Boolean = false,
+        /** Đã lường trước: nối lại ngay, không báo đỏ. */
+        val expected: Boolean = false,
+        /** App tự làm mới phiên: không cần hiện lý do. */
+        val refresh: Boolean = false,
+        val rateLimited: Boolean = false,
+    )
+
+    private fun log(message: String) = EventLog.log(tag, message)
+
     fun start() {
         if (job != null) return
+        running = true
         job = scope.launch {
-            var backoff = 1_000L
+            val backoff = Backoff()
+            var attempt = 0
+            var note: String? = null
             while (isActive) {
-                listener.onLink(Link.CONNECTING)
-                val closed = CompletableDeferred<Boolean>() // true = lỗi không nên thử lại
-                var readyAt = 0L
+                attempt++
+                listener.onLink(Link.CONNECTING, note)
+                val closed = CompletableDeferred<Drop>()
+                val t0 = clock()
+                var readyAt = -1L
+                sent.set(0)
+                skipped.set(0)
+                refreshing = false
+                expectClose = false
+                log("connect #$attempt")
                 val request = Request.Builder().url(url).header("Authorization", "Bearer $apiKey").build()
                 val ws = http.newWebSocket(request, object : WebSocketListener() {
+                    override fun onOpen(webSocket: WebSocket, response: Response) {
+                        log("open after ${clock() - t0} ms")
+                    }
+
                     override fun onMessage(webSocket: WebSocket, text: String) {
-                        runCatching { handle(webSocket, text) { readyAt = SystemClock.elapsedRealtime() } }
+                        runCatching {
+                            handle(webSocket, text) {
+                                readyAt = clock()
+                                log("ready after ${readyAt - t0} ms")
+                            }
+                        }.onFailure { log("event handling failed: $it") }
                     }
 
                     override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                         webSocket.close(1000, null)
-                        if (code != 1000 && reason.isNotBlank()) listener.onError(context.getString(R.string.err_server_closed, code, reason), false)
-                        closed.complete(false)
+                        val expected = refreshing || expectClose || isNoSemantic(reason)
+                        if (code != 1000 && reason.isNotBlank() && !expected) {
+                            listener.onError(strings.get(R.string.err_server_closed, code, reason), false)
+                        }
+                        closed.complete(
+                            Drop("close $code $reason".trim(), expected = expected, refresh = refreshing, rateLimited = code == 1007)
+                        )
                     }
 
                     override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                        closed.complete(false)
+                        closed.complete(Drop("closed $code $reason".trim(), expected = refreshing, refresh = refreshing))
                     }
 
                     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                         val code = response?.code
                         val fatal = code == 401 || code == 403
                         if (fatal) {
-                            listener.onError(context.getString(R.string.err_key_rejected, code), true)
+                            listener.onError(strings.get(R.string.err_key_rejected, code!!), true)
                         } else if (code != null) {
-                            listener.onError(context.getString(R.string.err_connect, code), false)
+                            listener.onError(strings.get(R.string.err_connect, code), false)
                         }
-                        closed.complete(fatal)
+                        // Không có mã HTTP = lỗi đường truyền (mất mạng, quá hạn ping, DNS...): tự nối lại, không báo lỗi.
+                        val what = "${t.javaClass.simpleName}: ${t.message.orEmpty()}".take(160)
+                        closed.complete(Drop(if (code != null) "HTTP $code, $what" else what, fatal = fatal))
                     }
                 })
                 socket = ws
-                val fatal = try {
+                val drop = try {
                     closed.await()
                 } catch (e: CancellationException) {
                     ws.cancel()
                     throw e
                 } finally {
-                    ready = false
+                    synchronized(backlogLock) { ready = false }
                     socket = null
                     pending.set(0)
                     responseActive = false
@@ -147,24 +212,65 @@ class QwenSession(
                     current = Usage()
                 }
                 finished?.complete(Unit)
-                if (fatal) return@launch
-                if (readyAt != 0L && SystemClock.elapsedRealtime() - readyAt > 30_000) backoff = 1_000L
-                listener.onLink(Link.RETRYING)
-                delay(backoff)
-                backoff = (backoff * 2).coerceAtMost(30_000L)
+                val up = if (readyAt >= 0) clock() - readyAt else -1L
+                log(
+                    "dropped: ${drop.reason} | ready ${if (up < 0) "never" else "${up / 1000} s"} | " +
+                        "sent ${sent.get() / 10} s of audio" +
+                        skipped.get().let { if (it > 0) ", skipped ${it / 10} s (uplink congested)" else "" }
+                )
+                if (drop.fatal) return@launch
+                note = drop.reason.takeUnless { drop.refresh }
+                val wait = backoff.delayAfter(healthy = drop.expected || up > HEALTHY_MS, rateLimited = drop.rateLimited)
+                if (wait > 0) {
+                    listener.onLink(Link.RETRYING, note)
+                    wake.tryReceive() // tín hiệu cũ đã được xét qua kickedAt
+                    // Mạng có lại ngay trong lúc lần nối vừa rồi còn đang treo thì thử lại luôn, khỏi chờ.
+                    if (kickedAt < t0) withTimeoutOrNull(wait) { wake.receive() }
+                }
             }
         }
     }
 
-    /** Gửi một khối PCM16 mono 16 kHz. Bỏ qua nếu session chưa sẵn sàng hoặc mạng đang nghẽn. */
+    /** Mạng vừa có lại: bỏ thời gian chờ nối lại (đang chờ hoặc sắp chờ) và nối lại ngay. */
+    fun kick() {
+        kickedAt = clock()
+        wake.trySend(Unit)
+    }
+
+    /**
+     * Gửi một khối PCM16 mono 16 kHz. Session chưa sẵn sàng (đang nối/nối lại) thì giữ lại để gửi bù;
+     * mạng đang nghẽn thì bỏ.
+     */
     fun sendAudio(pcm: ByteArray) {
-        if (!ready) return
-        val ws = socket ?: return
-        if (ws.queueSize() > 512_000) return
-        val b64 = Base64.encodeToString(pcm, Base64.NO_WRAP)
-        ws.send("""{"type":"input_audio_buffer.append","audio":"$b64"}""")
+        if (!running) return
+        val ws = synchronized(backlogLock) {
+            val s = socket
+            if (!ready || s == null) {
+                keep(pcm)
+                return
+            }
+            s
+        }
+        if (ws.queueSize() > 512_000) {
+            skipped.incrementAndGet()
+            return
+        }
+        if (!append(ws, pcm)) {
+            synchronized(backlogLock) { keep(pcm) } // socket vừa đóng: để dành cho kết nối kế tiếp
+            return
+        }
         // Nói liền quá 20 s không nghỉ: tự chốt để bản dịch không bị dồn quá lâu.
         if (config.chat && pending.incrementAndGet() >= 200) endUtterance(true)
+    }
+
+    /** Model hội thoại không gửi bù: app tự chốt từng câu, âm thanh rời rạc từ trước sẽ làm hỏng lượt dịch. */
+    private fun keep(pcm: ByteArray) {
+        if (!config.chat) backlog.add(pcm)
+    }
+
+    private fun append(ws: WebSocket, pcm: ByteArray): Boolean {
+        val b64 = java.util.Base64.getEncoder().encodeToString(pcm)
+        return ws.send("""{"type":"input_audio_buffer.append","audio":"$b64"}""").also { if (it) sent.incrementAndGet() }
     }
 
     /**
@@ -185,7 +291,7 @@ class QwenSession(
         // Chỉ một lượt dịch tại một thời điểm: gửi response.create khi model còn đang trả lời sẽ làm các lượt
         // xếp hàng, dịch trễ rồi đọc dồn/đọc lặp. Câu mới được giữ trong buffer và chốt khi lượt trước xong.
         // Phòng hờ mất response.done (mạng chập chờn): quá 30 s thì coi như lượt trước đã xong.
-        if (responseActive && SystemClock.elapsedRealtime() - responseSince > 30_000) responseActive = false
+        if (responseActive && clock() - responseSince > 30_000) responseActive = false
         if (responseActive) {
             deferred = true
             return true
@@ -196,7 +302,7 @@ class QwenSession(
 
     private fun commitAndRespond(ws: WebSocket) {
         pending.set(0)
-        responseSince = SystemClock.elapsedRealtime()
+        responseSince = clock()
         responseActive = true // đặt ngay, không chờ response.created, để câu kế tiếp không chen vào
         ws.send("""{"type":"input_audio_buffer.commit"}""")
         ws.send("""{"type":"response.create"}""")
@@ -204,6 +310,9 @@ class QwenSession(
 
     /** Kết thúc êm: session.finish, chờ session.finished (tối đa vài giây) rồi đóng hẳn. */
     suspend fun finish() {
+        running = false
+        synchronized(backlogLock) { backlog.clear() }
+        log("finish")
         val ws = socket
         if (ws != null && ready) {
             val done = CompletableDeferred<Unit>()
@@ -228,9 +337,13 @@ class QwenSession(
         when (ev.str("type")) {
             "session.created" -> ws.send(sessionUpdate())
             "session.updated" -> {
-                ready = true
+                // Gửi bù phần thu được trong lúc nối (lại) rồi mới mở cho âm thanh mới, để giữ đúng thứ tự.
+                val late = synchronized(backlogLock) {
+                    backlog.drain().onEach { append(ws, it) }.size.also { ready = true }
+                }
                 markReady()
-                listener.onLink(Link.READY)
+                if (late > 0) log("replayed ${late / 10.0} s of audio captured while connecting")
+                listener.onLink(Link.READY, null)
             }
             "conversation.item.input_audio_transcription.delta" ->
                 emitText(ev, "delta", final = false, source = true)
@@ -263,6 +376,7 @@ class QwenSession(
                     // định kỳ mở phiên mới (mỗi lần mở tính 1 lượt vào giới hạn kết nối/phút).
                     if (++turns >= MAX_CHAT_TURNS && pending.get() == 0) {
                         turns = 0
+                        refreshing = true
                         ws.close(1000, null)
                     }
                     return
@@ -284,7 +398,14 @@ class QwenSession(
                 val err = ev["error"] as? JsonObject
                 val msg = err?.str("message") ?: ev.str("message") ?: text.take(200)
                 val code = err?.str("code") ?: ev.str("code")
-                listener.onError(if (code != null) "$code: $msg" else msg, false)
+                val full = if (code != null) "$code: $msg" else msg
+                log("error event: $full")
+                // Hết 60 s không nhận ra lời nói thì server đóng phiên và app mở phiên mới: không phải lỗi cần báo.
+                if (isNoSemantic(msg)) expectClose = true else listener.onError(full, false)
+            }
+            "conversation.item.input_audio_transcription.failed" -> {
+                val err = ev["error"] as? JsonObject
+                log("transcription failed: ${err?.str("code")}: ${err?.str("message")}")
             }
         }
     }
@@ -369,3 +490,13 @@ private const val MAX_CHAT_TURNS = 10
 
 /** Số thuật ngữ tối đa đưa vào instructions của model hội thoại (lệnh quá dài làm tốn token và chậm). */
 private const val MAX_PROMPT_TERMS = 150
+
+/** Kết nối đã sẵn sàng lâu hơn mức này thì coi là đang chạy ổn: rớt là nối lại ngay, không chờ. */
+private const val HEALTHY_MS = 30_000L
+
+/** Gửi bù tối đa 8 s (80 khối 100 ms, ~350 KB sau base64: dưới ngưỡng nghẽn 512 KB), không quá 15 s tuổi. */
+private const val BACKLOG_CHUNKS = 80
+private const val BACKLOG_MAX_AGE_MS = 15_000L
+
+/** Thông báo của server khi 60 s âm thanh gộp lại không ra được câu nào; sau đó server đóng kết nối. */
+private fun isNoSemantic(message: String) = message.contains("no semantic result", ignoreCase = true)

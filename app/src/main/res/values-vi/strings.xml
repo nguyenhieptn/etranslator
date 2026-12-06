@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Sinh bởi script; sửa đồng thời cả 3 ngôn ngữ. -->
 <resources>
-    <string name="app_name">eTranslator</string>
+    <string name="app_name">EXPanda</string>
     <string name="action_close">Đóng</string>
     <string name="action_stop">Dừng</string>
     <string name="action_end">Kết thúc</string>
@@ -12,7 +12,9 @@
     <string name="settings">Cài đặt</string>
     <string name="mode_listen">Nghe</string>
     <string name="mode_conversation">Hội thoại</string>
-    <string name="domain_chip">Lĩnh vực: %1$s ▾</string>
+    <string name="domain_chip">Lĩnh vực: %1$s</string>
+    <string name="lang_pair">%1$s ⇄ %2$s</string>
+    <string name="lang_pair_title">Cặp ngôn ngữ</string>
     <string name="btn_speak_title">Nói</string>
     <string name="btn_listen_title">Nghe</string>
     <string name="dir_subtitle">%1$s → %2$s · %3$s</string>
@@ -33,7 +35,7 @@
     <string name="out_speaker_lc">loa ngoài</string>
     <string name="out_headphone_lc">tai nghe</string>
     <string name="transcript_empty">Bản dịch sẽ hiện ở đây.</string>
-    <string name="status_idle_listen">Chưa chạy.</string>
+    <string name="status_idle_listen">Chạm Nghe hoặc Nói để bắt đầu.</string>
     <string name="status_idle_conv">Bấm \"Họ nói\" hoặc \"Tôi nói\" để bắt đầu.</string>
     <string name="link_name_listen">Kết nối</string>
     <string name="link_me">Tôi</string>
@@ -71,9 +73,10 @@
     <string name="domain_legal">Pháp lý – hành chính</string>
     <string name="domain_finance">Tài chính – ngân hàng</string>
     <string name="domain_custom">Tùy chỉnh</string>
-    <string name="set_engine">① Engine dịch</string>
+    <string name="set_engine">Engine dịch</string>
     <string name="set_engine_active">Đang dùng</string>
-    <string name="set_no_key">  · chưa có key</string>
+    <string name="set_engine_config">Cấu hình từng engine</string>
+    <string name="set_no_key">Engine đang chọn chưa có API key.</string>
     <string name="live_desc">Model dịch chuyên dụng: dịch liên tục trong khi đang nói, có clone giọng. Trả theo lượng dùng, khoảng 1–1,8 USD/giờ.</string>
     <string name="key_live">API key Model Studio (sk-...)</string>
     <string name="region">Region</string>
@@ -84,8 +87,7 @@
     <string name="voice_clone">Clone giọng người nói</string>
     <string name="voice_clone_hint">Bản dịch phát bằng giọng giống người đang nói (lấy mẫu 1 lần mỗi phiên).</string>
     <string name="live_domain_hint">Lĩnh vực: engine này chỉ nhận bảng thuật ngữ (đúng từ chuyên ngành), không đổi được văn phong.</string>
-    <string name="advanced_open">▾ Nâng cao</string>
-    <string name="advanced_closed">▸ Nâng cao</string>
+    <string name="advanced">Nâng cao</string>
     <string name="model">Model</string>
     <string name="custom_url">URL WebSocket tùy chỉnh</string>
     <string name="custom_url_hint">Để trống thì dùng địa chỉ mặc định.</string>
@@ -96,12 +98,12 @@
     <string name="audio_style_hint">Trang trọng: quý vị/ông/bà, 您. Thân mật: anh/chị/bạn, 你. Lĩnh vực: dùng cả mô tả lĩnh vực lẫn thuật ngữ.</string>
     <string name="key_saved">Lưu mã hóa trên máy bằng Android Keystore.</string>
     <string name="key_empty">Chưa nhập.</string>
-    <string name="set_lang">② Ngôn ngữ &amp; lĩnh vực</string>
+    <string name="set_lang">Ngôn ngữ &amp; lĩnh vực</string>
     <string name="my_lang">Tôi nói / nghe tiếng</string>
     <string name="their_lang">Người đối diện nói / nghe tiếng</string>
     <string name="domain">Lĩnh vực</string>
-    <string name="open_glossary">▸ Thuật ngữ &amp; mô tả lĩnh vực</string>
-    <string name="set_audio">③ Micro &amp; loa</string>
+    <string name="open_glossary">Thuật ngữ &amp; mô tả lĩnh vực</string>
+    <string name="set_audio">Micro &amp; loa</string>
     <string name="audio_listen">Chế độ Nghe (họ nói → %1$s)</string>
     <string name="mic">Micro</string>
     <string name="play_to">Phát bản dịch ra</string>
@@ -110,7 +112,7 @@
     <string name="me_to_speaker">Lượt \"Tôi nói\" phát ra loa ngoài</string>
     <string name="me_to_speaker_hint">Hội thoại dùng micro và nơi phát của chế độ Nghe; bật mục này để người đối diện nghe được bản dịch lời bạn.</string>
     <string name="bt_mic_hint">Micro tai nghe Bluetooth làm giảm chất lượng âm thanh trong tai nghe khi đang thu. Không có tai nghe thì app tự dùng micro điện thoại.</string>
-    <string name="set_filter">④ Lọc &amp; tiết kiệm</string>
+    <string name="set_filter">Lọc &amp; tiết kiệm</string>
     <string name="neural_vad">Chỉ gửi khi có giọng người (AI)</string>
     <string name="neural_vad_hint">Phân biệt giọng người với tiếng ồn (quạt, xe, đám đông xa): không ai nói thì không gửi, không tốn token.</string>
     <string name="edge_lid">Bỏ câu đã ở ngôn ngữ đích (trên máy)</string>
@@ -121,12 +123,17 @@
     <string name="ns_hint">Lọc ồn ngay trên micro. Có thể làm nhỏ giọng người ở xa; thử khi ở nơi rất ồn.</string>
     <string name="vad">Lọc khoảng lặng (VAD)</string>
     <string name="vad_hint">Tắt thì gửi liên tục cả lúc im lặng (tốn token). Engine Audio Realtime luôn bật.</string>
-    <string name="set_display">⑤ Hiển thị</string>
+    <string name="set_display">Hiển thị</string>
     <string name="show_source">Hiện câu gốc</string>
     <string name="show_source_hint">Hiện cả lời gốc phía trên bản dịch.</string>
     <string name="show_pinyin">Hiện pinyin cho tiếng Trung</string>
     <string name="show_pinyin_hint">Hiện phiên âm pinyin có dấu thanh dưới câu tiếng Trung để dễ học. Chữ đa âm có thể sai cách đọc.</string>
     <string name="ui_language">Ngôn ngữ giao diện</string>
+    <string name="theme">Giao diện</string>
+    <string name="theme_system">Theo hệ thống</string>
+    <string name="theme_light">Sáng</string>
+    <string name="theme_dark">Tối</string>
+    <string name="display_menu">Giao diện và ngôn ngữ</string>
     <string name="ui_lang_system">Theo hệ thống</string>
     <string name="ui_lang_hint">Áp dụng khi bấm Lưu.</string>
     <string name="glossary_title">Thuật ngữ &amp; lĩnh vực</string>
@@ -141,8 +148,7 @@
     <string name="terms_count">%1$d thuật ngữ. Bên trái là từ %2$s như người nói dùng, bên phải là cách dịch sang %3$s.</string>
     <string name="add_term">Thêm / sửa thuật ngữ</string>
     <string name="delete_term">Xóa %1$s</string>
-    <string name="bulk_open">▾ Dán nhiều dòng</string>
-    <string name="bulk_closed">▸ Dán nhiều dòng</string>
+    <string name="bulk_paste">Dán nhiều dòng</string>
     <string name="bulk_label">Mỗi dòng: nguồn = đích</string>
     <string name="bulk_add">Thêm các dòng</string>
     <string name="reset_domain">Khôi phục mặc định cho lĩnh vực %1$s</string>
@@ -158,6 +164,10 @@
     <string name="err_key_rejected">API key bị từ chối (HTTP %1$d). Kiểm tra key, region và quyền model.</string>
     <string name="err_connect">Kết nối thất bại (HTTP %1$d)</string>
     <string name="notif_channel">Đang dịch</string>
-    <string name="notif_title">Đang dịch trực tiếp</string>
+    <string name="notif_title">EXPanda đang dịch</string>
     <string name="notif_text">Micro đang bật. Chạm để mở app.</string>
+    <string name="notif_dir">%1$s: %2$s → %3$s</string>
+    <string name="notif_with_status">%1$s · %2$s</string>
+    <string name="notif_off">Thông báo của app đang tắt nên không có thanh báo \"đang dịch\" khi app chạy ngầm.</string>
+    <string name="action_turn_on">Bật</string>
 </resources>

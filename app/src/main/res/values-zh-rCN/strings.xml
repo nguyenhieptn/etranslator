@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Sinh bởi script; sửa đồng thời cả 3 ngôn ngữ. -->
 <resources>
-    <string name="app_name">eTranslator</string>
+    <string name="app_name">EXPanda</string>
     <string name="action_close">关闭</string>
     <string name="action_stop">停止</string>
     <string name="action_end">结束</string>
@@ -12,7 +12,9 @@
     <string name="settings">设置</string>
     <string name="mode_listen">聆听</string>
     <string name="mode_conversation">对话</string>
-    <string name="domain_chip">领域：%1$s ▾</string>
+    <string name="domain_chip">领域：%1$s</string>
+    <string name="lang_pair">%1$s ⇄ %2$s</string>
+    <string name="lang_pair_title">语言对</string>
     <string name="btn_speak_title">说</string>
     <string name="btn_listen_title">听</string>
     <string name="dir_subtitle">%1$s → %2$s · %3$s</string>
@@ -33,7 +35,7 @@
     <string name="out_speaker_lc">扬声器</string>
     <string name="out_headphone_lc">耳机</string>
     <string name="transcript_empty">译文将显示在这里。</string>
-    <string name="status_idle_listen">未运行。</string>
+    <string name="status_idle_listen">点击“听”或“说”开始。</string>
     <string name="status_idle_conv">点击“对方说”或“我说”开始。</string>
     <string name="link_name_listen">连接</string>
     <string name="link_me">我</string>
@@ -71,9 +73,10 @@
     <string name="domain_legal">法律 – 行政</string>
     <string name="domain_finance">金融 – 银行</string>
     <string name="domain_custom">自定义</string>
-    <string name="set_engine">① 翻译引擎</string>
+    <string name="set_engine">翻译引擎</string>
     <string name="set_engine_active">当前使用</string>
-    <string name="set_no_key">  · 未设置密钥</string>
+    <string name="set_engine_config">各引擎配置</string>
+    <string name="set_no_key">所选引擎尚未设置 API 密钥。</string>
     <string name="live_desc">专用翻译模型：边说边译，支持声音复刻。按量计费，约 1–1.8 美元/小时。</string>
     <string name="key_live">Model Studio API 密钥（sk-...）</string>
     <string name="region">地域</string>
@@ -84,8 +87,7 @@
     <string name="voice_clone">复刻说话人声音</string>
     <string name="voice_clone_hint">译文用与说话人相似的声音播放（每次会话采样一次）。</string>
     <string name="live_domain_hint">领域：该引擎只接受术语表（保证专业用词），无法改变语体。</string>
-    <string name="advanced_open">▾ 高级</string>
-    <string name="advanced_closed">▸ 高级</string>
+    <string name="advanced">高级</string>
     <string name="model">模型</string>
     <string name="custom_url">自定义 WebSocket URL</string>
     <string name="custom_url_hint">留空则使用默认地址。</string>
@@ -96,12 +98,12 @@
     <string name="audio_style_hint">正式：quý vị/ông/bà、您。随意：anh/chị/bạn、你。领域：同时使用领域描述和术语表。</string>
     <string name="key_saved">使用 Android Keystore 加密保存在本机。</string>
     <string name="key_empty">未填写。</string>
-    <string name="set_lang">② 语言与领域</string>
+    <string name="set_lang">语言与领域</string>
     <string name="my_lang">我说/听的语言</string>
     <string name="their_lang">对方说/听的语言</string>
     <string name="domain">领域</string>
-    <string name="open_glossary">▸ 术语与领域描述</string>
-    <string name="set_audio">③ 麦克风与扬声器</string>
+    <string name="open_glossary">术语与领域描述</string>
+    <string name="set_audio">麦克风与扬声器</string>
     <string name="audio_listen">聆听模式（对方说 → %1$s）</string>
     <string name="mic">麦克风</string>
     <string name="play_to">译文播放到</string>
@@ -110,7 +112,7 @@
     <string name="me_to_speaker">“我说”的译文用扬声器播放</string>
     <string name="me_to_speaker_hint">对话模式使用聆听模式的麦克风和输出；开启后对方可以听到你的译文。</string>
     <string name="bt_mic_hint">使用蓝牙耳机麦克风收音时耳机音质会下降。未连接耳机时自动使用手机麦克风。</string>
-    <string name="set_filter">④ 过滤与节省</string>
+    <string name="set_filter">过滤与节省</string>
     <string name="neural_vad">仅在有人说话时发送（AI）</string>
     <string name="neural_vad_hint">区分人声与噪音（风扇、车辆、远处人群）：无人说话时不发送，不消耗 token。</string>
     <string name="edge_lid">跳过已是目标语言的语音（本机）</string>
@@ -121,12 +123,17 @@
     <string name="ns_hint">在麦克风端降噪。可能使远处人声变小，适合在很吵的地方尝试。</string>
     <string name="vad">静音过滤（VAD）</string>
     <string name="vad_hint">关闭后静音时也持续发送（消耗 token）。Audio Realtime 引擎始终开启。</string>
-    <string name="set_display">⑤ 显示</string>
+    <string name="set_display">显示</string>
     <string name="show_source">显示原文</string>
     <string name="show_source_hint">在译文上方显示原文。</string>
     <string name="show_pinyin">中文显示拼音</string>
     <string name="show_pinyin_hint">在中文下方显示带声调的拼音，方便学习。多音字的读音可能不准确。</string>
     <string name="ui_language">界面语言</string>
+    <string name="theme">外观</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="display_menu">外观与语言</string>
     <string name="ui_lang_system">跟随系统</string>
     <string name="ui_lang_hint">点击“保存”后生效。</string>
     <string name="glossary_title">术语与领域</string>
@@ -141,8 +148,7 @@
     <string name="terms_count">共 %1$d 条术语。左边是说话人使用的%2$s词语，右边是对应的%3$s译法。</string>
     <string name="add_term">添加/修改术语</string>
     <string name="delete_term">删除 %1$s</string>
-    <string name="bulk_open">▾ 批量粘贴</string>
-    <string name="bulk_closed">▸ 批量粘贴</string>
+    <string name="bulk_paste">批量粘贴</string>
     <string name="bulk_label">每行：原文 = 译文</string>
     <string name="bulk_add">添加这些行</string>
     <string name="reset_domain">恢复“%1$s”的默认设置</string>
@@ -158,6 +164,10 @@
     <string name="err_key_rejected">API 密钥被拒绝（HTTP %1$d）。请检查密钥、地域和模型权限。</string>
     <string name="err_connect">连接失败（HTTP %1$d）</string>
     <string name="notif_channel">翻译中</string>
-    <string name="notif_title">正在实时翻译</string>
+    <string name="notif_title">EXPanda 正在翻译</string>
     <string name="notif_text">麦克风已开启。点击打开应用。</string>
+    <string name="notif_dir">%1$s: %2$s → %3$s</string>
+    <string name="notif_with_status">%1$s · %2$s</string>
+    <string name="notif_off">应用通知已关闭，后台运行时不会显示“正在翻译”通知。</string>
+    <string name="action_turn_on">开启</string>
 </resources>

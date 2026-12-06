@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nền cửa sổ và màn hình chờ lúc khởi động theo màu thương hiệu; giao diện tối ở values-night. -->
+<resources>
+    <style name="Theme.EXPanda" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/window_bg</item>
+    </style>
+</resources>

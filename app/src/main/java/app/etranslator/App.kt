@@ -1,6 +1,7 @@
 package app.etranslator
 
 import android.app.Application
+import app.etranslator.diag.EventLog
 import app.etranslator.ui.UiLanguage
 
 class App : Application() {
@@ -8,6 +9,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        EventLog.init(this)
         UiLanguage.initDefault(this)
     }
 }

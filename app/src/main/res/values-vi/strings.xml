@@ -170,4 +170,10 @@
     <string name="notif_with_status">%1$s · %2$s</string>
     <string name="notif_off">Thông báo của app đang tắt nên không có thanh báo \"đang dịch\" khi app chạy ngầm.</string>
     <string name="action_turn_on">Bật</string>
+    <string name="set_debug">Gỡ lỗi</string>
+    <string name="debug_record">Ghi âm để phân tích bộ lọc ngôn ngữ</string>
+    <string name="debug_record_hint">Lưu âm thanh từng câu cùng chữ câu gốc và bản dịch vào bộ nhớ riêng của app (không gửi đi đâu), để kéo về máy tính bằng adb. Có nội dung hội thoại nên chỉ bật khi cần. Áp dụng từ lần bấm chạy sau; tự xóa sau 7 ngày.</string>
+    <string name="debug_stats">Đã ghi %1$d đoạn · %2$.1f MB</string>
+    <string name="debug_clear">Xóa bản ghi</string>
+    <string name="status_debug_rec">● đang ghi gỡ lỗi</string>
 </resources>

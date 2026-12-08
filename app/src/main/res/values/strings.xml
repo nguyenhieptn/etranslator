@@ -170,4 +170,10 @@
     <string name="notif_with_status">%1$s · %2$s</string>
     <string name="notif_off">App notifications are off, so there is no \"translating\" bar while the app runs in the background.</string>
     <string name="action_turn_on">Turn on</string>
+    <string name="set_debug">Debugging</string>
+    <string name="debug_record">Record audio to analyze the language filter</string>
+    <string name="debug_record_hint">Saves the audio of each sentence with its original and translated text in the app\'s private storage (never uploaded), to be pulled to a computer with adb. It contains conversation content, so only turn it on when needed. Applies from the next start; deleted automatically after 7 days.</string>
+    <string name="debug_stats">%1$d segments recorded · %2$.1f MB</string>
+    <string name="debug_clear">Delete recordings</string>
+    <string name="status_debug_rec">● debug recording</string>
 </resources>

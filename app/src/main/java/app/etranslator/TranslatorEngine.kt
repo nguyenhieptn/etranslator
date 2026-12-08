@@ -21,11 +21,12 @@ import app.etranslator.data.Style
 import app.etranslator.data.MicSource
 import app.etranslator.data.Output
 import app.etranslator.data.SettingsStore
+import app.etranslator.diag.DebugRecorder
 import app.etranslator.diag.EventLog
+import app.etranslator.lang.EcapaLid
 import app.etranslator.lang.LanguageGate
 import app.etranslator.lang.SameLangFilter
-import app.etranslator.lang.SpokenLangId
-import app.etranslator.lang.spokenCodesOf
+import app.etranslator.lang.WhisperLid
 import app.etranslator.qwen.Link
 import app.etranslator.qwen.QwenSession
 import app.etranslator.qwen.SessionConfig
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.put
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import java.net.Inet6Address
@@ -80,6 +82,8 @@ data class UiState(
     val droppedSec: Int = 0,
     /** Micro đang nghe thấy giọng người và đang gửi đi (false = đang chờ, không tốn token). */
     val hearing: Boolean = false,
+    /** Đang ghi âm gỡ lỗi (Cài đặt > Gỡ lỗi). */
+    val recording: Boolean = false,
 )
 
 private const val HOLD_MS = 900L
@@ -111,6 +115,8 @@ class TranslatorEngine(private val app: Context) {
     val micLevel = _micLevel.asStateFlow()
     val outLevel = _outLevel.asStateFlow()
     @Volatile private var gate: LanguageGate? = null
+    /** Bộ ghi gỡ lỗi của lần chạy hiện tại (null = không ghi). Mỗi Leg giữ bản riêng để ghi nốt câu cuối sau khi dừng. */
+    @Volatile private var rec: DebugRecorder? = null
     private val droppedMs = AtomicInteger()
     private var costBase = 0.0
     private val audioManager = app.getSystemService(AudioManager::class.java)
@@ -155,6 +161,7 @@ class TranslatorEngine(private val app: Context) {
         }
         val mode = _state.value.mode
         notice = null
+        rec = if (s.debugRecord) DebugRecorder.open(app) else null
         // Mở sẵn cả 2 chiều (tab Nghe: Nghe + Nói; Hội thoại: Họ + Tôi): đổi chiều chỉ đổi luồng micro,
         // không phải kết nối lại (nhanh, không tốn quota 10 kết nối/phút).
         val glossary = GlossaryStore(app).load()
@@ -184,12 +191,15 @@ class TranslatorEngine(private val app: Context) {
         // Lớp 2: cổng ngôn ngữ trên máy, chặn câu đã ở ngôn ngữ đích trước khi gửi.
         gate = if (s.edgeLangId) LanguageGate(
             lid = {
-                SpokenLangId.get(app).also {
-                    if (it == null) fail(app.getString(R.string.err_lid_load, SpokenLangId.error.orEmpty()))
+                val whisper = WhisperLid.get(app)
+                val ecapa = EcapaLid.get(app)
+                if (whisper != null && ecapa != null) LanguageGate.voters(whisper, ecapa)
+                else null.also {
+                    fail(app.getString(R.string.err_lid_load, (WhisperLid.error ?: EcapaLid.error).orEmpty()))
                 }
             },
-            blocked = { active?.let { legs[it] }?.let { spokenCodesOf(it.target) } ?: emptySet() },
-            expected = { active?.let { legs[it] }?.let { spokenCodesOf(it.source) } ?: emptySet() },
+            blocked = { active?.let { legs[it] }?.target },
+            source = { active?.let { legs[it] }?.source },
             out = ::onMic,
             outPause = ::endUtterance,
             onVerdict = { lang, dropped -> _state.update { it.copy(heardLang = lang, heardDropped = dropped) } },
@@ -197,6 +207,7 @@ class TranslatorEngine(private val app: Context) {
                 val total = droppedMs.addAndGet(ms)
                 if ((total - ms) / 1000 != total / 1000) _state.update { it.copy(droppedSec = total / 1000) }
             },
+            trace = rec?.gateTrace { active?.let { legs[it] }?.name ?: "-" },
         ).also { it.start() } else null
         if (!openMic(micFor(s, mode, startDir ?: Direction.THEM))) {
             gate?.stop()
@@ -209,14 +220,28 @@ class TranslatorEngine(private val app: Context) {
         _state.update {
             it.copy(
                 running = true, active = active, error = notice, links = emptyMap(), linkNotes = emptyMap(),
-                heardLang = null, hearing = false,
+                heardLang = null, hearing = false, recording = rec != null,
             )
         }
         EventLog.log(
             "engine",
             "start mode=$mode dir=$startDir engine=${s.engine} ${s.theirLang}<>${s.myLang} domain=${s.domain} " +
-                "vad=${s.clientVad}/${s.neuralVad} lid=${s.edgeLangId} net=${describeNetwork()}",
+                "vad=${s.clientVad}/${s.neuralVad} lid=${s.edgeLangId} net=${describeNetwork()}" +
+                if (rec != null) " debug-record" else "",
         )
+        rec?.event("engine", "start") {
+            put("mode", mode.name)
+            put("active", startDir?.name)
+            put("engine", s.engine.name)
+            put("pair", "${s.theirLang}<>${s.myLang}")
+            put("domain", s.domain)
+            put("vad", s.clientVad)
+            put("neuralVad", s.neuralVad)
+            put("edgeLangId", s.edgeLangId)
+            put("hideSameLang", s.hideSameLang)
+            put("mic", s.micSource.name)
+            put("speakMic", s.speakMic.name)
+        }
         watchNetwork()
         newLegs.values.forEach { it.session.start() }
     }
@@ -366,8 +391,13 @@ class TranslatorEngine(private val app: Context) {
             } + "; cost=" + String.format(Locale.US, "%.4f", old.values.sumOf { it.usage.usd }) +
                 " USD; blocked=${droppedMs.get() / 1000} s",
         )
+        rec?.event("engine", "stop")
+        rec = null
         _state.update {
-            it.copy(running = false, active = null, links = emptyMap(), linkNotes = emptyMap(), costUsd = costBase, hearing = false)
+            it.copy(
+                running = false, active = null, links = emptyMap(), linkNotes = emptyMap(), costUsd = costBase,
+                hearing = false, recording = false,
+            )
         }
         old.values.forEach { leg ->
             scope.launch {
@@ -391,6 +421,7 @@ class TranslatorEngine(private val app: Context) {
         previous?.let { legs[it] }?.session?.endUtterance(true)
         active = direction
         EventLog.log("engine", "active=$direction")
+        rec?.event("engine", "active") { put("to", direction?.name) }
         gate?.reset()
         val s = current
         if (direction != null && s != null) {
@@ -458,7 +489,17 @@ class TranslatorEngine(private val app: Context) {
         }
     }
 
-    private fun markSkipped(dir: Direction, sourceId: String?, transId: String?) = _state.update { st ->
+    private fun markSkipped(dir: Direction, sourceId: String?, transId: String?) {
+        legs[dir]?.let { leg ->
+            leg.rec?.event(leg.name, "skip") {
+                put("src", sourceId)
+                put("trans", transId)
+            }
+        }
+        markSkippedState(dir, sourceId, transId)
+    }
+
+    private fun markSkippedState(dir: Direction, sourceId: String?, transId: String?) = _state.update { st ->
         if (st.entries.none { it.direction == dir && !it.skipped && matches(it, sourceId, transId) }) return@update st
         st.copy(entries = st.entries.map {
             if (it.direction == dir && matches(it, sourceId, transId)) it.copy(skipped = true) else it
@@ -476,8 +517,11 @@ class TranslatorEngine(private val app: Context) {
         private val chat = s.engine == Engine.AUDIO_REALTIME
         val player = PcmPlayer(app, toSpeaker = toSpeaker, voiceCall = btMic, onLevel = { _outLevel.value = it })
         @Volatile var usage = Usage()
+        /** Tên chiều trong nhật ký, vd. "THEM zh>vi". */
+        val name = "$dir $source>$target"
+        val rec = this@TranslatorEngine.rec
         val session = QwenSession(
-            "$dir $source>$target", { id, args -> app.getString(id, *args) }, http, s.realtimeUrl(), s.apiKey,
+            name, { id, args -> app.getString(id, *args) }, http, s.realtimeUrl(), s.apiKey,
             SessionConfig(
                 targetLang = target,
                 voice = if (chat) s.audioVoice else s.voice,
@@ -527,6 +571,7 @@ class TranslatorEngine(private val app: Context) {
         }
 
         override fun onSourceText(itemId: String, text: String, final: Boolean) {
+            rec?.text(name, source = true, itemId, text, final)
             upsert(dir, itemId, isSource = true, text, final)
             val f = filter ?: return
             if (synchronized(this) { f.source(itemId, text, final) }) markSkipped(dir, itemId, null)
@@ -534,12 +579,17 @@ class TranslatorEngine(private val app: Context) {
         }
 
         override fun onTranslationText(itemId: String, text: String, final: Boolean) {
+            rec?.text(name, source = false, itemId, text, final)
             upsert(dir, itemId, isSource = false, text, final)
             val f = filter ?: return
             if (synchronized(this) { lastTransId = itemId; f.blocked(itemId) } == true) markSkipped(dir, null, itemId)
         }
 
         override fun onPair(translationItemId: String, sourceItemId: String) {
+            rec?.event(name, "pair") {
+                put("trans", translationItemId)
+                put("src", sourceItemId)
+            }
             _state.update { st ->
                 if (st.entries.any { it.transId == translationItemId }) return@update st
                 st.copy(entries = st.entries.map {
@@ -556,6 +606,7 @@ class TranslatorEngine(private val app: Context) {
         }
 
         override fun onAudio(itemId: String?, pcm24k: ByteArray) {
+            rec?.audio(name, itemId ?: lastTransId)
             val f = filter ?: return player.play(pcm24k)
             var startTimer = false
             synchronized(this) {

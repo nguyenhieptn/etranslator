@@ -85,6 +85,8 @@ data class AppSettings(
     /** Lĩnh vực dịch đang chọn (id trong [Glossary]). */
     val domain: String = Glossary.DEFAULT_DOMAIN,
     val textSize: TextSize = TextSize.MEDIUM,
+    /** Gỡ lỗi: ghi âm thanh vào cổng ngôn ngữ + chữ câu gốc/bản dịch vào files/debug (xem diag/DebugRecorder). */
+    val debugRecord: Boolean = false,
 ) {
     /** Key của engine đang dùng. */
     val apiKey: String get() = if (engine == Engine.AUDIO_REALTIME) audioKey else liveKey
@@ -148,6 +150,7 @@ class SettingsStore(context: Context) {
             style = runCatching { Style.valueOf(prefs.getString("style", null)!!) }.getOrDefault(d.style),
             domain = prefs.getString("domain", d.domain)!!,
             textSize = runCatching { TextSize.valueOf(prefs.getString("text_size", null)!!) }.getOrDefault(d.textSize),
+            debugRecord = prefs.getBoolean("debug_record", d.debugRecord),
         )
     }
 
@@ -182,6 +185,7 @@ class SettingsStore(context: Context) {
             .putString("style", s.style.name)
             .putString("domain", s.domain)
             .putString("text_size", s.textSize.name)
+            .putBoolean("debug_record", s.debugRecord)
             .apply()
     }
 }

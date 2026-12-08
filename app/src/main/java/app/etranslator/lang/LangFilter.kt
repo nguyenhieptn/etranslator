@@ -32,17 +32,6 @@ object ScriptLang {
 }
 
 /**
- * Mã ngôn ngữ (theo nhận diện giọng nói Whisper) coi là "đã ở ngôn ngữ [target]".
- * Whisper tiny hay nhầm tiếng Việt thành Thái/Lào/Khmer/Tagalog/Mã Lai/Indonesia trên đoạn ngắn
- * (log thật trên S25, 12/2026) nên gộp chung; chưa thấy tiếng Trung bị nhận thành nhóm này.
- */
-fun spokenCodesOf(target: String): Set<String> = when (target) {
-    "vi" -> setOf("vi", "th", "lo", "km", "tl", "ms", "id")
-    "zh" -> setOf("zh", "yue")
-    else -> setOf(target)
-}
-
-/**
  * Theo dõi câu gốc của một chiều dịch, cho biết bản dịch nào phải bỏ vì câu gốc đã ở ngôn ngữ đích.
  * Không thread-safe: gọi trong synchronized của người dùng.
  */

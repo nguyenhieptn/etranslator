@@ -198,6 +198,14 @@ S = [
      "App notifications are off, so there is no \"translating\" bar while the app runs in the background.",
      "应用通知已关闭，后台运行时不会显示“正在翻译”通知。"),
     ("action_turn_on", "Bật", "Turn on", "开启"),
+    ("set_debug", "Gỡ lỗi", "Debugging", "调试"),
+    ("debug_record", "Ghi âm để phân tích bộ lọc ngôn ngữ", "Record audio to analyze the language filter", "录音以分析语言过滤"),
+    ("debug_record_hint", "Lưu âm thanh từng câu cùng chữ câu gốc và bản dịch vào bộ nhớ riêng của app (không gửi đi đâu), để kéo về máy tính bằng adb. Có nội dung hội thoại nên chỉ bật khi cần. Áp dụng từ lần bấm chạy sau; tự xóa sau 7 ngày.",
+     "Saves the audio of each sentence with its original and translated text in the app's private storage (never uploaded), to be pulled to a computer with adb. It contains conversation content, so only turn it on when needed. Applies from the next start; deleted automatically after 7 days.",
+     "将每句话的音频及原文和译文保存在应用的私有存储中（不会上传），以便用 adb 导出到电脑。包含对话内容，请仅在需要时开启。下次开始时生效；7 天后自动删除。"),
+    ("debug_stats", "Đã ghi %1$d đoạn · %2$.1f MB", "%1$d segments recorded · %2$.1f MB", "已录 %1$d 段 · %2$.1f MB"),
+    ("debug_clear", "Xóa bản ghi", "Delete recordings", "删除录音"),
+    ("status_debug_rec", "● đang ghi gỡ lỗi", "● debug recording", "● 调试录音中"),
 ]
 
 def esc(t):

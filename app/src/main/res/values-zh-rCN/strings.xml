@@ -170,4 +170,10 @@
     <string name="notif_with_status">%1$s · %2$s</string>
     <string name="notif_off">应用通知已关闭，后台运行时不会显示“正在翻译”通知。</string>
     <string name="action_turn_on">开启</string>
+    <string name="set_debug">调试</string>
+    <string name="debug_record">录音以分析语言过滤</string>
+    <string name="debug_record_hint">将每句话的音频及原文和译文保存在应用的私有存储中（不会上传），以便用 adb 导出到电脑。包含对话内容，请仅在需要时开启。下次开始时生效；7 天后自动删除。</string>
+    <string name="debug_stats">已录 %1$d 段 · %2$.1f MB</string>
+    <string name="debug_clear">删除录音</string>
+    <string name="status_debug_rec">● 调试录音中</string>
 </resources>

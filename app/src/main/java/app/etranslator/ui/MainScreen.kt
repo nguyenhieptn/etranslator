@@ -478,6 +478,7 @@ private fun StatusNotes(state: UiState) {
         }
         if (state.costUsd > 0) add(stringResource(R.string.status_cost, state.costUsd))
         dropped(state)?.let(::add)
+        if (state.running && state.recording) add(stringResource(R.string.status_debug_rec))
     }
     if (notes.isEmpty()) return
     val colors = MaterialTheme.colorScheme

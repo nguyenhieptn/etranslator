@@ -49,6 +49,7 @@ import app.etranslator.data.Style
 import app.etranslator.data.TextSize
 import app.etranslator.data.domainLabel
 import app.etranslator.data.langName
+import app.etranslator.diag.DebugRecorder
 
 /**
  * Cài đặt, mỗi nhóm một thẻ: Engine dịch (chọn engine đang dùng + cấu hình riêng của từng engine),
@@ -64,6 +65,7 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit) {
     var uiLang by rememberSaveable { mutableStateOf(uiLanguage.current()) }
     val uiTheme = remember { UiTheme(context) }
     var theme by rememberSaveable { mutableStateOf(uiTheme.current()) }
+    var debugStats by remember { mutableStateOf(DebugRecorder.stats(context)) }
 
     if (glossaryOpen) {
         BackHandler { glossaryOpen = false }
@@ -88,6 +90,11 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit) {
         theme = theme,
         onTheme = { theme = it },
         onOpenGlossary = { glossaryOpen = true },
+        debugStats = debugStats,
+        onClearDebug = {
+            DebugRecorder.clear(context)
+            debugStats = 0 to 0L
+        },
         onClose = onClose,
         onSave = {
             store.save(s)
@@ -113,6 +120,9 @@ fun SettingsContent(
     onOpenGlossary: () -> Unit,
     onClose: () -> Unit,
     onSave: () -> Unit,
+    /** Bản ghi gỡ lỗi đang có: số đoạn âm thanh và tổng dung lượng (byte). */
+    debugStats: Pair<Int, Long> = 0 to 0L,
+    onClearDebug: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -153,6 +163,7 @@ fun SettingsContent(
                 if (uiLanguages.isNotEmpty()) Chips(stringResource(R.string.ui_language), uiLanguages, uiLang, onUiLang)
                 Hint(stringResource(R.string.ui_lang_hint))
             }
+            DebugSection(s, onChange, debugStats, onClearDebug)
         }
     }
 }
@@ -277,6 +288,24 @@ private fun FilterSection(s: AppSettings, onChange: (AppSettings) -> Unit) {
                 stringResource(R.string.vad_hint),
                 s.clientVad,
             ) { onChange(s.copy(clientVad = it)) }
+        }
+    }
+}
+
+@Composable
+private fun DebugSection(s: AppSettings, onChange: (AppSettings) -> Unit, stats: Pair<Int, Long>, onClear: () -> Unit) {
+    SectionCard(stringResource(R.string.set_debug)) {
+        Toggle(
+            stringResource(R.string.debug_record),
+            stringResource(R.string.debug_record_hint),
+            s.debugRecord,
+        ) { onChange(s.copy(debugRecord = it)) }
+        val (count, bytes) = stats
+        if (count > 0 || bytes > 0) {
+            Hint(stringResource(R.string.debug_stats, count, bytes / 1_048_576.0))
+            OutlinedButton(onClick = onClear, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.debug_clear))
+            }
         }
     }
 }

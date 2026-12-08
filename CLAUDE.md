@@ -42,20 +42,8 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
   Bị rate limit: close code 1007 → reconnect với backoff lũy thừa.
 
 ### Engine thứ hai: Audio Realtime của gói Token Plan (thêm 11/2026)
-- Key Token Plan (`sk-sp-...`) KHÔNG có model livetranslate và không dùng được trên endpoint dashscope.
-  Gói này có `qwen-audio-3.0-realtime-plus` (model hội thoại giọng nói) tại
-  `wss://token-plan.maas.qwencloudapi.com/api-ws/v1/realtime?model=qwen-audio-3.0-realtime-plus`.
-- App ra lệnh cho nó làm phiên dịch qua `session.instructions`. Giao thức kiểu Omni (cấu trúc phẳng):
-  `session.update {modalities, instructions, input_audio_format:"pcm16", output_audio_format:"pcm16", voice, turn_detection}`.
-  Audio ra PCM16 24 kHz. Tên event trả về giống 3.8 (`response.audio.delta`, `response.audio_transcript.delta|done`,
-  `conversation.item.input_audio_transcription.completed`).
-- PHẢI dùng `turn_detection: null` và app tự chốt câu (`input_audio_buffer.commit` + `response.create`):
-  với `server_vad`, câu sau cắt ngang tiếng bản dịch câu trước (`interrupt_response:false` bị bỏ qua).
-- Dịch theo từng câu (trễ ~2 s sau khi dứt câu), không có clone giọng. Chọn engine trong Cài đặt.
-- Chỉ MỘT lượt dịch tại một thời điểm: câu chốt khi model còn đang trả lời thì giữ trong buffer (`deferred`) và
-  chốt khi `response.done`. Gửi `response.create` chồng nhau làm các lượt xếp hàng, dịch trễ rồi đọc dồn/đọc lặp.
-- Model nhớ lịch sử và hay đọc lại bản dịch cũ (nhất là khi nhận đoạn chỉ có ồn): instructions yêu cầu chỉ dịch
-  audio mới nhất, im lặng nếu không có tiếng nói; mở phiên mới sau 10 lượt (`MAX_CHAT_TURNS`).
+- `qwen-audio-3.0-realtime-plus` (key Token Plan `sk-sp-...`), app ra lệnh cho nó làm phiên dịch; chọn engine trong Cài đặt.
+  Giao thức, cách chốt câu và các lỗi đã gặp: `app/src/main/java/app/etranslator/qwen/CLAUDE.md`.
 
 ## Kiến trúc
 - Giai đoạn 1 (dùng cá nhân): app kết nối THẲNG Qwen, không server trung gian.
@@ -66,19 +54,11 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
 - Endpoint/region/key để trong cấu hình để đổi Singapore ⇄ Beijing (`dashscope.aliyuncs.com`) không cần sửa code.
 
 ### Mã nguồn (`app/src/main/java/app/etranslator/`)
-- `qwen/QwenSession.kt`: 1 session dịch 1 chiều, tự reconnect (xem mục "Rớt kết nối & nhật ký sự kiện").
-- `diag/EventLog.kt`: nhật ký sự kiện kỹ thuật ra file (kết nối, lỗi, mạng, token mỗi phiên).
-- `audio/MicCapture.kt`: mic điện thoại 16 kHz + VAD (Silero qua `audio/SpeechDetector.kt`, dự phòng theo năng lượng). `audio/PcmPlayer.kt`: phát 24 kHz, ép loa ngoài hoặc theo tai nghe.
-- `TranslatorEngine.kt`: điều phối chế độ/chiều/chống vọng/ước tính chi phí. `TranslatorService.kt`: foreground service microphone.
-- `data/Settings.kt`: cấu hình + mã hóa API key. `ui/`: màn chính và Cài đặt (Compose).
-- `lang/`: lọc người nói cùng ngôn ngữ đích (xem mục dưới).
 - Cả tab Nghe và Hội thoại đều mở sẵn 2 session (THEM→tiếng tôi, ME→tiếng họ) và chỉ đổi luồng mic,
   để đổi chiều tức thì, không tốn quota 10 RPM. Tab Nghe: nút Nghe = THEM, nút Nói = ME; đang chạy chạm nút kia
   để chuyển, chạm nút đang sáng để dừng. Mỗi chiều có micro riêng (`micSource`/`speakMic`): đổi chiều mà khác
   micro thì đóng/mở lại MicCapture và định tuyến SCO (`TranslatorEngine.setActive`).
 - Màn chính: thanh âm lượng micro (`micLevel`) và loa (`outLevel`) trên nút đang hoạt động; cỡ chữ `textSize`.
-- `ui/Theme.kt`, `ui/BrandMark.kt`, `ui/Components.kt`: bảng màu, logo, bong bóng thoại và các thành phần dùng chung
-  (xem mục "Giao diện EXPanda").
 
 ### Chạy ngầm & thanh thông báo (thêm 12/2026)
 - App vẫn thu/dịch khi tắt màn hình hoặc chuyển app (foreground service). Trong lúc chạy luôn có thanh thông báo
@@ -102,6 +82,12 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
   exceeded 60s", và việc model hội thoại tự mở phiên mới sau `MAX_CHAT_TURNS`.
 - Tài liệu Alibaba (đọc 12/2026) KHÔNG nêu thời gian chờ khi rảnh, thời lượng tối đa của một phiên hay yêu cầu
   heartbeat; chỉ nêu close 1007 và thông báo 60 s ở trên. Muốn biết lý do rớt thật thì xem nhật ký.
+- Thấy trong nhật ký thật (06–07/12/2026): server đóng bằng close 1007 cho MỌI lý do, không chỉ giới hạn kết nối, nên app
+  hiện chờ ≥10 s sau mỗi lần (tối 07/12: 27 lần, tổng ~243 s không dịch). Các lý do gặp: `response_idle_timeout` (phiên
+  không có phản hồi 900 s: chiều mở sẵn không dùng bị đóng ~mỗi 15 phút), "Response stream timeout (timeout_seconds=60)",
+  "model repeat output happened", "no semantic result after merged audio exceeded 30s" (nay là 30 s, không còn 60 s;
+  app vẫn bắt theo chuỗi "no semantic result"). Lỗi của chiều mở sẵn vẫn hiện băng đỏ dù đang dùng chiều kia
+  (`isCurrent` chỉ so `legs[dir]`). CHƯA sửa.
 - Nhật ký: `files/logs/events.log` (đầy 1 MB đổi thành `events.1.log`), cũng ra logcat tag `eTranslator`. Ghi: mỗi lần
   nối (thời gian bắt tay), lý do rớt + đã sẵn sàng bao lâu + số giây audio đã gửi, sự kiện `error`, thay đổi mạng,
   token và chi phí mỗi phiên. KHÔNG ghi nội dung câu nói/bản dịch hay API key. Đọc:
@@ -112,26 +98,10 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
 - Test: `qwen/QwenSessionTest` chạy session thật với server WebSocket giả (MockWebServer).
 
 ### Lọc câu đã ở ngôn ngữ đích (thêm 12/2026)
-Vấn đề: chế độ Nghe Trung→Việt thu cả người Việt nói chen; ở 3.8 ngôn ngữ nguồn tự nhận diện nên câu tiếng Việt
-vẫn bị gửi, tính phí và "dịch" Việt→Việt. Mỗi chiều dịch bỏ câu có ngôn ngữ = ngôn ngữ đích của chiều đó.
-- Lớp 2, trên máy, TIẾT KIỆM TOKEN (`lang/LanguageGate.kt`): mic → chống vọng → cổng → WebSocket. Giữ 1 s đầu mỗi đoạn,
-  Whisper tiny nhận diện; rõ là ngôn ngữ khác thì cho qua, không thì chờ đủ 2 s để quyết định. Đang gửi thì
-  kiểm tra lại mỗi 1 s trên cửa sổ 2 s; đang chặn mà thấy ngôn ngữ khác thì mở lại và gửi bù ≤2 s vừa chặn
-  (chặn nhầm chỉ gây trễ). Đoạn < 0,6 s cho qua. Whisper hay nhầm Việt → th/lo/km nên gộp vào (`spokenCodesOf`).
-- Lớp 1, theo chữ (`lang/LangFilter.kt`): đoán ngôn ngữ từ phiên âm câu gốc (chữ Hán / dấu tiếng Việt), ẩn và
-  không phát bản dịch của câu cùng ngôn ngữ đích. Audio chưa rõ câu gốc giữ tối đa 900 ms. Không tiết kiệm token.
-- Mô hình: sherpa-onnx `SpokenLanguageIdentification` + Whisper tiny int8 trong `app/src/main/assets/lid/` (~43 MB).
-  Decoder gốc 90 MB đã nén bảng token embedding sang int8 bằng `tools/shrink_whisper_decoder.py` (kết quả như cũ).
-  AAR sherpa-onnx không có trên Maven: `app/build.gradle.kts` tự tải vào `.deps/` và kiểm SHA-256. Chỉ build arm64-v8a.
-- Đo thử bằng giọng TTS macOS (16 câu vi/zh/en): đoạn 2 s đúng 16/16, chưa thấy tiếng Trung bị nhận là tiếng Việt;
-  đoạn 1 s hay nhầm Việt→zh/th (nên chỉ cho qua sớm, không chặn sớm). Cần kiểm chứng với giọng thật, chỗ ồn.
-- Log thật trên S25 (12/2026): nạp mô hình 0,3 s, mỗi lần nhận diện ~73 ms (tối đa 206 ms). Tiếng ồn/khoảng chờ
-  bị Whisper đoán "en"/"nn"/ja/ko -> chỉ cho qua sớm ở 1 s khi đúng ngôn ngữ nguồn dự kiến (`expected`);
-  tiếng Việt hay bị nhận thành th/tl/ms/id.
-- VAD: Silero (`assets/vad/silero_vad.onnx`, ngưỡng 0,4) thay VAD năng lượng vì lúc không ai nói, ồn nền vẫn
-  làm VAD năng lượng gửi liên tục. Thử với ồn trắng/ồn trầm/tiếng gõ: 0% bị coi là giọng nói; giọng TTS 93%.
-  Tùy chọn `NoiseSuppressor` của Android (mặc định tắt: có thể làm nhỏ giọng người ở xa).
-- Unit test: `./gradlew testDebugUnitTest` (bộ phân loại giả cho cổng, và test lớp 1).
+- Mỗi chiều dịch bỏ câu có ngôn ngữ = ngôn ngữ đích của chiều đó: lớp 2 trên máy, tiết kiệm token (`lang/LanguageGate.kt`,
+  Whisper tiny + VoxLingua107 ECAPA), và lớp 1 theo chữ phiên âm (`lang/LangFilter.kt`). Cách quyết định, mô hình, số đo:
+  `app/src/main/java/app/etranslator/lang/CLAUDE.md`.
+- Gỡ lỗi bộ lọc: Cài đặt > Gỡ lỗi ghi âm thanh + chữ vào `files/debug/` (có nội dung, khác nhật ký sự kiện).
 
 ### Lĩnh vực dịch & thuật ngữ (thêm 12/2026)
 - `data/Glossary.kt`: 8 lĩnh vực (Chung, Thương mại, CNTT, Máy móc, Học thuật, Y tế, Pháp lý, Tài chính) + Tùy chỉnh.
@@ -194,14 +164,11 @@ các tính năng "mới" trong ux-spec (Học, Tôi, Đối diện, đăng nhậ
   (Hiện dùng cách tạm dừng gửi mic.)
 - Chọn thiết bị âm thanh: `AudioManager.setCommunicationDevice()` (API 31+).
   (Hiện dùng `setPreferredDevice` trên AudioRecord/AudioTrack để không rời chế độ media/A2DP.)
-- Nên có VAD phía client để không gửi khoảng lặng (giảm chi phí).
+- VAD phía client để không gửi khoảng lặng: Silero v4 (`assets/vad/silero_vad.onnx`, ngưỡng 0,4; chạy bằng ONNX Runtime Java
+  trong `audio/SpeechDetector.kt`, cùng logic với sherpa-onnx đã dùng trước đây) thay VAD năng lượng vì lúc
+  không ai nói, ồn nền vẫn làm VAD năng lượng gửi liên tục. Thử với ồn trắng/ồn trầm/tiếng gõ: 0% bị coi là giọng nói;
+  giọng TTS 93%. Tùy chọn `NoiseSuppressor` của Android (mặc định tắt: có thể làm nhỏ giọng người ở xa).
 - Bose QC Ultra không làm được "chế độ chia tai" (mỗi người 1 bên) — Bluetooth chuẩn chỉ có 1 luồng mic.
-
-## Stack
-- Kotlin, Jetpack Compose, minSdk 31, targetSdk mới nhất.
-- OkHttp (WebSocket), kotlinx.serialization (JSON), Coroutines/Flow.
-- AudioRecord (16 kHz PCM16) → base64 → `input_audio_buffer.append`; AudioTrack (24 kHz) phát audio delta.
-- Quyền: RECORD_AUDIO, INTERNET, BLUETOOTH_CONNECT, FOREGROUND_SERVICE (+ microphone type) để chạy khi tắt màn hình.
 
 ## Build & cài lên S25
 - Cần JDK 17 + Android SDK (platform 36, build-tools 36). Có thể dùng Android Studio, hoặc toolchain cục bộ

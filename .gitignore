@@ -11,3 +11,7 @@ captures/
 .toolchain/
 .deps/
 .DS_Store
+
+# App thử iOS: project Xcode sinh bởi XcodeGen (ios-probe/run.sh)
+ios-probe/*.xcodeproj/
+xcuserdata/

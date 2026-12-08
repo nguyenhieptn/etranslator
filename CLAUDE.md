@@ -146,6 +146,17 @@ các tính năng "mới" trong ux-spec (Học, Tôi, Đối diện, đăng nhậ
   + ICU `Han-Latin` của Android cho phần còn lại. ICU một mình đọc sai từ đa âm (银行 yín xíng, 便宜 biàn yí):
   gặp lỗi thực tế thì thêm vào `WORDS`.
 
+### App thử iOS (giai đoạn 0, thêm 12/2026)
+- `ios-probe/`: app thử riêng (Gradle KMP + XcodeGen, KHÔNG dùng chung mã với app Android) để đo trên iPhone thật:
+  micro iPhone + Bose A2DP (Nghe), micro iPhone + loa ngoài (Nói), micro Bose HFP + loa ngoài, chạy khi khóa màn hình,
+  Qwen 3.8 qua Ktor Darwin, Keychain. Build/cài: `ios-probe/run.sh` (`sim`, `log`, `key`). Cách thử và kết quả: `ios-probe/README.md`.
+- Kết quả 08/12/2026 (iPhone 14 Pro Max, iOS 18.6.2): Nghe (micro iPhone + Bose A2DP), Nói (micro iPhone + loa ngoài
+  khi Bose vẫn nối), chạy khi khóa màn hình, Qwen qua Ktor: ĐƯỢC. Micro Bose + loa ngoài: KHÔNG ĐƯỢC (ép loa thì iOS đổi
+  luôn micro về iPhone), nên app iOS không có nút "Nói" kiểu Android.
+- Máy Mac: Xcode 27.2, XcodeGen; Kotlin 2.2.20 + Compose Multiplatform 1.9.0 + Ktor 3.3.3 build được cho iosArm64.
+  Thành viên ObjC khai báo trong category (vd. `AVAudioSession.currentRoute`, `setActive`) phải import riêng
+  (`platform.AVFAudio.currentRoute`).
+
 ## Tính năng MVP
 1. **Chế độ Nghe**: mic điện thoại thu người nói → dịch sang tiếng Việt → phát vào tai nghe Bose (giữ A2DP chất lượng cao).
 1b. **Nút "Nói"** (tab Nghe, phía trên nút Nghe): tôi nói tiếng mình qua mic tai nghe (Bose, SCO) → dịch sang tiếng họ

@@ -55,11 +55,30 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
 - 08/12/2026 đã chọn cách này cho bước hiện tại thay relay: máy chủ `server/` (bản thử ở `expanda.expsolution.io`)
   cấp key tạm qua `POST /v1/qwen/token`. Đã thử: `st-` mở được WebSocket 3.8; hạn ngắn nhất thực tế 60 s; key hết hạn
   bị từ chối lúc bắt tay nhưng phiên đang mở không bị cắt. Kế hoạch và cách triển khai: `docs/architecture/token-server.md`.
-- Tài khoản (08/12/2026): đăng ký tên đăng nhập + email + mật khẩu, email xác minh bằng mã 6 số. App chưa đăng nhập thì hiện
+- Tài khoản (08/12/2026): đăng ký tên đăng nhập + email + mật khẩu, email xác minh bằng mã 6 số.
+  Đăng nhập bằng Google (09/12/2026): app lấy ID token (Android: Credential Manager với client Web
+  `GOOGLE_WEB_CLIENT_ID` trong `account/GoogleSignIn.kt`; client Android = package + SHA-1 khóa ký, chỉ đăng ký trên
+  Console), máy chủ kiểm tra chữ ký/aud (`server/src/google.mjs`, `GOOGLE_CLIENT_IDS`) ở `POST /v1/auth/google`; email đã có
+  tài khoản thì vào tài khoản đó, chưa có thì tạo mới + dùng thử. KHÔNG dùng client secret. Ở Trung Quốc Google bị chặn
+  (cần VPN) nên mật khẩu vẫn là cách chính. iOS có Google thì App Store bắt có thêm Đăng nhập bằng Apple.
+  Trang chính sách bảo mật: `/privacy` (`server/src/privacy.html`).
+  Đăng ký mở cho mọi người (09/12/2026): email ngoài `allowed_emails` (Cài đặt của /admin) tạo tài khoản `pending`:
+  đăng nhập được nhưng `POST /v1/qwen/token` trả 403 `account_pending`, chưa có dùng thử; quản trị bấm Duyệt ở tab
+  Người dùng thì thành `active` và được tặng phút dùng thử. `allowed_emails` giờ là danh sách "duyệt sẵn". App chưa đăng nhập thì hiện
   `ui/AuthScreen.kt`; `account/Account.kt` giữ token thiết bị (Keystore), cấp `QwenAuth` cho `QwenSession` trước MỖI lần nối
   và báo mức dùng mỗi 30 s (số cộng dồn). Đã đăng nhập thì LiveTranslate KHÔNG dùng key gõ tay; Audio Realtime vẫn dùng key gõ tay.
-- Tính tiền (08/12/2026): số dư theo giây âm thanh thực gửi, dùng thử 10 phút/email, hết phút thì máy chủ trả 402 và app
-  dừng; mua gói bằng chuyển khoản (VietQR) ở Cài đặt > Gói phút. Trang quản trị `https://expanda.expsolution.io/admin`
+- Trang web (09/12/2026): trang chủ `https://expanda.expsolution.io` cho đăng nhập bằng cùng tài khoản app (tên/email +
+  mật khẩu, hoặc Google Identity Services với client Web; origin phải nằm trong "Authorized JavaScript origins").
+  Phiên web = cookie `xps` (`server/src/web.mjs`, bảng `web_sessions`). Tài khoản `role = 'admin'` thấy nút "Vào trang
+  quản trị" và dùng /admin không cần mật khẩu riêng; `ADMIN_EMAILS` (.env) đặt quyền lúc khởi động, cấp/bỏ quyền ở
+  /admin > Người dùng. `ADMIN_PASSWORD` vẫn dùng được (dự phòng).
+- Tính tiền (08/12/2026): đơn vị tiền là USD cho toàn hệ thống (09/12/2026; chuyển khoản VietQR quy ra VND theo tỷ giá
+  `usd_vnd` lúc tạo đơn). Số dư là ví tiền USD (09/12/2026; micro-USD, trừ giây âm thanh thực gửi × đơn giá/phút),
+  dùng thử $0,66/email, hết tiền thì máy chủ trả 402 và app dừng; gói = nạp có thưởng, chuyển khoản (VietQR) ở
+  Cài đặt > Ví & nạp tiền; quản trị nạp hộ theo gói. Mỗi lần dịch một dòng sổ, lịch sử gộp theo ngày.
+  Nạp trong app (09/12/2026): Google Play Billing (`account/PlayStore.kt`, máy chủ kiểm và consume, `PLAY_SA_PATH`)
+  và chuyển khoản tự xác nhận qua webhook SePay (`SEPAY_API_KEY`); chưa cấu hình thì nút ẩn; app cài từ Play thì ẩn
+  chuyển khoản. Chi tiết: `server/src/pay.mjs`, `docs/architecture/token-server.md`. Trang quản trị `https://expanda.expsolution.io/admin`
   (`server/src/admin.html`, `adminApi.mjs`). Chi tiết: `docs/architecture/token-server.md` mục 8.
 - Endpoint/region/key để trong cấu hình để đổi Singapore ⇄ Beijing (`dashscope.aliyuncs.com`) không cần sửa code.
 
@@ -170,6 +189,18 @@ các tính năng "mới" trong ux-spec (Học, Tôi, Đối diện, đăng nhậ
 - Pinyin (Cài đặt > Hiển thị, mặc định bật): `ui/Pinyin.kt` = bảng từ đa âm/thanh nhẹ tự soạn (khớp dài nhất)
   + ICU `Han-Latin` của Android cho phần còn lại. ICU một mình đọc sai từ đa âm (银行 yín xíng, 便宜 biàn yí):
   gặp lỗi thực tế thì thêm vào `WORDS`.
+
+### App iPhone (thêm 09/12/2026)
+- `ios/` (module Gradle `:ios`, Compose Multiplatform + `:shared`, XcodeGen). Build/cài lên iPhone đang cắm: `ios/run.sh`
+  (`sim` cho Simulator, `log` kéo `Documents/events.log`). Mã thử `app.etranslator.dev`, ký bằng Personal Team (hết hạn 7 ngày).
+- Bản đầu: đăng nhập/đăng ký/xác minh email (cùng máy chủ), Nói/Nghe với 2 phiên mở sẵn, chống vọng + chờ nói xong mới
+  đọc ra loa, báo mức dùng mỗi 30 s, hết phút thì dừng, chạy khi khóa màn hình (UIBackgroundModes audio).
+  Nói luôn dùng micro iPhone (micro Bose + loa ngoài không làm được trên iOS).
+- Google trên iPhone: OAuth + PKCE trong ASWebAuthenticationSession, không SDK (`ios/.../GoogleSignIn.kt`, client iOS
+  `GOOGLE_IOS_CLIENT_ID`, redirect `com.googleusercontent.apps.<id>:/oauthredirect`); ID token có aud = client iOS nên
+  client này phải nằm trong `GOOGLE_CLIENT_IDS` của máy chủ. Đổi bundle ID thì phải tạo client iOS mới.
+- CHƯA có: Silero VAD (đang phát hiện tiếng nói bằng năng lượng), bộ lọc ngôn ngữ trên máy, lĩnh vực/thuật ngữ, Cài đặt,
+  Gói phút, giao diện 3 ngôn ngữ (chữ tạm viết tiếng Việt trong `ios/.../Texts.kt`).
 
 ### App thử iOS (giai đoạn 0, thêm 12/2026)
 - `ios-probe/`: app thử riêng (Gradle KMP + XcodeGen, KHÔNG dùng chung mã với app Android) để đo trên iPhone thật:

@@ -1,4 +1,7 @@
-// Tính tiền: số dư phút, dùng thử, gói, đơn hàng, chỉ số kinh doanh. Đơn vị nội bộ: GIÂY âm thanh thực gửi.
+// Tính tiền: ví USD, dùng thử, gói nạp, đơn hàng, chỉ số kinh doanh.
+// Số dư = tổng ledger.credit_micro (micro-USD). Dịch trừ giây âm thanh thực gửi × price_per_min / 60; ledger.seconds
+// vẫn ghi số giây để thống kê. Gói: khách trả price_usd, ví nhận credit_usd (có thưởng).
+// Tiền: USD cho toàn hệ thống; chỉ chuyển khoản VietQR quy ra VND theo tỷ giá usd_vnd lúc tạo đơn.
 // Mô hình và công thức giá: docs/product/business-model.md, docs/product/pricing-model.md.
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -9,7 +12,8 @@ export const PRICE_PER_M = { audioIn: 7.5, audioOut: 30, textOut: 20 };
 
 /** Giá trị mặc định của bảng settings (sửa trong /admin > Cài đặt). */
 export const DEFAULTS = {
-  trial_minutes: '10',
+  price_per_min: '0.066',   // USD trừ mỗi phút âm thanh thực gửi
+  trial_usd: '0.66',        // tiền dùng thử tặng khi tài khoản được kích hoạt
   usd_vnd: '26000',
   // Tham số mô hình định giá (pricing-model.md mục 1); x đo từ dữ liệu thật khi có.
   // x giả định (USD mỗi phút âm thanh tính tiền, giọng của máy chủ) và số phút tối thiểu để tin x đo được.
@@ -26,22 +30,41 @@ export function createBilling(db, cfg) {
   const num = (k) => Number(get(k)) || 0;
   const emailHash = (email) => createHash('sha256').update(cfg.secret).update('\0trial\0').update(email).digest('hex');
 
+  const M = 1e6;
+  const rate = () => num('price_per_min');
+
+  /** Số dư ví (USD). */
   function balance(userId) {
-    return db.prepare('SELECT COALESCE(SUM(seconds), 0) s FROM ledger WHERE user_id = ?').get(userId).s;
+    return db.prepare('SELECT COALESCE(SUM(credit_micro), 0) c FROM ledger WHERE user_id = ?').get(userId).c / M;
   }
 
-  function add(userId, kind, seconds, { amount = 0, ref = null, note = null, actor = 'system' } = {}) {
-    db.prepare('INSERT INTO ledger(user_id, at, kind, seconds, amount_vnd, ref, note, actor) VALUES (?,?,?,?,?,?,?,?)')
-      .run(userId, now(), kind, seconds, amount, ref, note, actor);
+  /** Số dư quy ra giây theo đơn giá hiện tại (cho app cũ đọc balance_seconds). */
+  const balanceSeconds = (userId) => (rate() > 0 ? (balance(userId) / rate()) * 60 : 0);
+
+  /** Một dòng sổ: [usd] cộng (+) hoặc trừ (-) vào ví; [seconds] chỉ để thống kê; [amount] = tiền khách đã trả. */
+  function add(userId, kind, usd, { seconds = 0, amount = 0, ref = null, note = null, actor = 'system' } = {}) {
+    db.prepare('INSERT INTO ledger(user_id, at, kind, seconds, credit_micro, amount_usd, ref, note, actor) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(userId, now(), kind, seconds, Math.round(usd * M), amount, ref, note, actor);
+  }
+
+  /** Trừ tiền cho [seconds] giây âm thanh của phiên [ref]: mỗi phiên MỘT dòng, cộng dồn vào dòng đó. */
+  function charge(userId, ref, seconds) {
+    const micro = Math.round((seconds * rate() / 60) * M);
+    const r = db.prepare("UPDATE ledger SET seconds = seconds - ?, credit_micro = credit_micro - ? WHERE user_id = ? AND kind = 'usage' AND ref = ?")
+      .run(seconds, micro, userId, ref);
+    if (!r.changes) {
+      db.prepare("INSERT INTO ledger(user_id, at, kind, seconds, credit_micro, ref, actor) VALUES (?,?,'usage',?,?,?,'app')")
+        .run(userId, now(), -seconds, -micro, ref);
+    }
   }
 
   /** Dùng thử: mỗi email một lần, kể cả khi xóa tài khoản rồi đăng ký lại (giữ băm email). */
   function grantTrial(user) {
     const h = emailHash(user.email);
     if (db.prepare('SELECT 1 FROM trial_emails WHERE email_hash = ?').get(h)) return false;
-    const minutes = num('trial_minutes');
+    const usd = num('trial_usd');
     db.prepare('INSERT INTO trial_emails(email_hash, at) VALUES (?,?)').run(h, now());
-    if (minutes > 0) add(user.id, 'trial', minutes * 60, { note: `dùng thử ${minutes} phút` });
+    if (usd > 0) add(user.id, 'trial', usd, { note: 'dùng thử' });
     return true;
   }
 
@@ -56,30 +79,35 @@ export function createBilling(db, cfg) {
   }
 
   function packs(all = false) {
-    return db.prepare(`SELECT * FROM packs ${all ? '' : 'WHERE active = 1'} ORDER BY sort, minutes`).all();
+    return db.prepare(`SELECT * FROM packs ${all ? '' : 'WHERE active = 1'} ORDER BY sort, price_usd`).all();
   }
 
   function bank() {
     return { name: get('bank_name'), bin: get('bank_bin'), account: get('bank_account'), holder: get('bank_holder') };
   }
 
-  function createOrder(user, packId) {
-    const p = db.prepare('SELECT * FROM packs WHERE id = ? AND active = 1').get(packId);
+  /** Số VND phải chuyển khoản cho [usd]: theo tỷ giá usd_vnd, làm tròn LÊN tới 1.000 đ. */
+  const transferVnd = (usd) => Math.ceil((usd * num('usd_vnd')) / 1000) * 1000;
+
+  /** Đơn mua gói. [method] 'admin' = quản trị nạp hộ (khách trả ngoài hệ thống), được tính vào doanh thu. */
+  function createOrder(user, packId, method = 'transfer') {
+    const p = db.prepare(`SELECT * FROM packs WHERE id = ? ${method === 'admin' ? '' : 'AND active = 1'}`).get(packId);
     if (!p) return null;
     let code;
     do { code = 'XP' + randomBytes(4).toString('hex').toUpperCase().slice(0, 6); }
     while (db.prepare('SELECT 1 FROM orders WHERE code = ?').get(code));
-    db.prepare(`INSERT INTO orders(code, user_id, pack_id, minutes, amount_vnd, created_at) VALUES (?,?,?,?,?,?)`)
-      .run(code, user.id, p.id, p.minutes, p.price_vnd, now());
+    db.prepare(`INSERT INTO orders(code, user_id, pack_id, minutes, amount_usd, credit_usd, amount_vnd, method, created_at)
+      VALUES (?,?,?,?,?,?,?,?,?)`).run(code, user.id, p.id, p.minutes, p.price_usd, p.credit_usd,
+      method === 'transfer' ? transferVnd(p.price_usd) : 0, method, now());
     return db.prepare('SELECT * FROM orders WHERE code = ?').get(code);
   }
 
-  /** Đánh dấu đơn đã trả tiền và cộng phút (một lần). */
+  /** Đánh dấu đơn đã trả tiền và nạp tiền vào ví (một lần). */
   function markPaid(orderId, actor = 'admin', note = null) {
     const o = db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId);
     if (!o || o.status !== 'pending') return false;
     db.prepare("UPDATE orders SET status = 'paid', paid_at = ?, note = COALESCE(?, note) WHERE id = ?").run(now(), note, o.id);
-    add(o.user_id, 'purchase', o.minutes * 60, { amount: o.amount_vnd, ref: o.code, note: `gói ${o.minutes} phút`, actor });
+    add(o.user_id, 'purchase', o.credit_usd, { amount: o.amount_usd, ref: o.code, note: `gói ${o.pack_id}`, actor });
     return true;
   }
 
@@ -96,20 +124,20 @@ export function createBilling(db, cfg) {
     return enough ? { x: all.cost_per_min_usd, source: 'measured' } : { x: num('price_x'), source: 'assumed' };
   }
 
-  /** Hệ số K của pricing-model.md: giá mỗi phút = (x + h) × T × K. */
+  /** Hệ số K của pricing-model.md: giá mỗi phút (USD) = (x + h) × K. [T] chỉ để quy ra VND khi chuyển khoản. */
   function pricing(x) {
     const [h, l, v, f, r, m, T] = ['price_h', 'price_l', 'price_v', 'price_f', 'price_r', 'price_m', 'usd_vnd'].map(num);
     const k = (fee) => ((1 + l) * (1 + v)) / ((1 - m) * (1 - fee) * (1 - r));
-    const perMin = (fee, rr = r) => (x + h) * T * (((1 + l) * (1 + v)) / ((1 - m) * (1 - fee) * (1 - rr)));
+    const perMin = (fee, rr = r) => (x + h) * (((1 + l) * (1 + v)) / ((1 - m) * (1 - fee) * (1 - rr)));
     return { x, h, l, v, f, r, m, T, kStore: k(f), kDirect: ((1 + l) * (1 + v)) / (1 - m),
       perMinStore: perMin(f), perMinDirect: perMin(0, 0) };
   }
 
   /** Biên thực của một gói ở kênh [fee] (phí chợ) với chi phí mỗi phút x (USD). */
   function packMargin(p, x, fee) {
-    const [h, l, v, r, T] = ['price_h', 'price_l', 'price_v', 'price_r', 'usd_vnd'].map(num);
-    const net = (p.price_vnd / (1 + v)) * (1 - fee) * (1 - (fee > 0 ? r : 0));
-    const cost = p.minutes * (x + h) * T * (1 + l);
+    const [h, l, v, r] = ['price_h', 'price_l', 'price_v', 'price_r'].map(num);
+    const net = (p.price_usd / (1 + v)) * (1 - fee) * (1 - (fee > 0 ? r : 0));
+    const cost = (rate() > 0 ? p.credit_usd / rate() : 0) * (x + h) * (1 + l); // số phút ví nhận dùng được
     return net > 0 ? (net - cost) / net : 0;
   }
 
@@ -120,10 +148,12 @@ export function createBilling(db, cfg) {
       COALESCE(SUM(output_audio_tokens),0) out_tok, COALESCE(SUM(output_text_tokens),0) text_tok, COUNT(*) sessions,
       COUNT(DISTINCT user_id) users FROM usage WHERE at >= ? AND at < ?`, since, until);
     const cost = costUsd(usage);
-    const rev = one(`SELECT COALESCE(SUM(amount_vnd),0) vnd, COUNT(*) n FROM orders WHERE status='paid' AND paid_at >= ? AND paid_at < ?`, since, until);
+    const rev = one(`SELECT COALESCE(SUM(amount_usd),0) usd, COUNT(*) n,
+      COALESCE(SUM(CASE WHEN method IN ('google_play','app_store') THEN amount_usd ELSE 0 END),0) store
+      FROM orders WHERE status='paid' AND paid_at >= ? AND paid_at < ?`, since, until);
     const v = num('price_v');
-    const T = num('usd_vnd');
-    const netVnd = rev.vnd / (1 + v); // chuyển khoản: không mất phí chợ
+    // Thực nhận: trừ VAT; đơn qua chợ trừ thêm phí chợ f (chuyển khoản, quản trị nạp: không mất phí).
+    const net = (rev.usd - rev.store * num('price_f')) / (1 + v);
     const billedMin = usage.secs / 60;
     return {
       users_total: one('SELECT COUNT(*) n FROM users').n,
@@ -134,19 +164,20 @@ export function createBilling(db, cfg) {
       billed_minutes: billedMin,
       tokens: { in: usage.in_tok, out: usage.out_tok, text: usage.text_tok },
       api_cost_usd: cost,
-      api_cost_vnd: cost * T,
       cost_per_min_usd: billedMin > 0 ? cost / billedMin : null,
-      revenue_vnd: rev.vnd,
-      revenue_net_vnd: netVnd,
+      revenue_usd: rev.usd,
+      revenue_net_usd: net,
       orders_paid: rev.n,
-      gross_profit_vnd: netVnd - cost * T,
+      gross_profit_usd: net - cost,
       keys_issued: one('SELECT COUNT(*) n FROM key_issues WHERE at >= ? AND at < ?', since, until).n,
       orders_pending: one("SELECT COUNT(*) n FROM orders WHERE status='pending'").n,
-      // Phút đã bán/tặng mà khách chưa dùng (nghĩa vụ phải phục vụ).
-      outstanding_minutes: one('SELECT COALESCE(SUM(l.seconds),0) s FROM ledger l JOIN users u ON u.id = l.user_id').s / 60,
+      // Tiền đã nạp/tặng mà khách chưa dùng (nghĩa vụ phải phục vụ).
+      outstanding_usd: one('SELECT COALESCE(SUM(l.credit_micro),0) c FROM ledger l JOIN users u ON u.id = l.user_id').c / M,
+      // Tiền đã trừ khỏi ví vì dịch trong kỳ (theo đơn giá; kể cả tiền dùng thử/tặng).
+      charged_usd: -one("SELECT COALESCE(SUM(credit_micro),0) c FROM ledger WHERE kind = 'usage' AND at >= ? AND at < ?", since, until).c / M,
     };
   }
 
-  return { get, set, num, balance, add, grantTrial, markTrialUsed, allowedEmails, packs, bank, createOrder, markPaid, cancelOrder,
+  return { get, set, num, rate, balance, balanceSeconds, add, charge, grantTrial, markTrialUsed, allowedEmails, packs, bank, transferVnd, createOrder, markPaid, cancelOrder,
     costUsd, pricing, packMargin, metrics, chooseX };
 }

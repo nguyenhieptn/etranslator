@@ -22,6 +22,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.BorderStroke
+import app.etranslator.account.googleIdToken
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -139,6 +153,7 @@ fun AuthScreen(account: Account) {
             }
         },
         onReset = { run { account.reset(f.email.trim(), f.code.trim(), f.password) } },
+        onGoogle = { run { googleIdToken(context)?.let { account.google(it) } } },
     )
 }
 
@@ -157,6 +172,8 @@ fun AuthContent(
     onVerify: () -> Unit,
     onSendCode: () -> Unit,
     onReset: () -> Unit,
+    /** Đăng nhập bằng Google (null = không hiện nút). */
+    onGoogle: (() -> Unit)? = null,
 ) {
     val f = fields
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
@@ -191,6 +208,7 @@ fun AuthContent(
                         ErrorText(error)
                         Primary(stringResource(R.string.auth_login_btn), busy, f.login.isNotBlank() && f.password.isNotEmpty(), onLogin)
                         Link(stringResource(R.string.auth_forgot)) { onGo(AuthStep.FORGOT) }
+                        GoogleButton(busy, onGoogle)
                         Link(stringResource(R.string.auth_to_register)) { onGo(AuthStep.REGISTER) }
                     }
                     AuthStep.REGISTER -> {
@@ -301,6 +319,35 @@ private fun ErrorText(error: String?) {
         style = MaterialTheme.typography.bodyMedium,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
+}
+
+/** "hoặc" + nút Tiếp tục với Google. */
+@Composable
+private fun GoogleButton(busy: Boolean, onClick: (() -> Unit)?) {
+    if (onClick == null) return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            stringResource(R.string.auth_or), Modifier.padding(horizontal = 12.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+    }
+    // Nút theo quy định thương hiệu của Google: logo G bốn màu, nền trắng viền #747775 (sáng) / nền #131314 viền
+    // #8E918F (tối), chữ #1F1F1F / #E3E3E3, chữ Medium. Không dùng màu expanda cho nút này.
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    OutlinedButton(
+        onClick = onClick, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (dark) Color(0xFF131314) else Color.White,
+            contentColor = if (dark) Color(0xFFE3E3E3) else Color(0xFF1F1F1F),
+        ),
+        border = BorderStroke(1.dp, if (dark) Color(0xFF8E918F) else Color(0xFF747775)),
+    ) {
+        Icon(painterResource(R.drawable.ic_google_g), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(R.string.auth_google), fontWeight = FontWeight.Medium, fontSize = 15.sp)
+    }
 }
 
 @Composable

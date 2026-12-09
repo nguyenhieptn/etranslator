@@ -130,7 +130,6 @@ test('kiểm tra dữ liệu đăng ký; trùng tên, trùng email', async () =>
   await rejects(s.call('POST', '/v1/auth/register', { username: 'ab', email: 'a@x.io', password: 'matkhau123' }), 'invalid_username');
   await rejects(s.call('POST', '/v1/auth/register', { username: 'có dấu', email: 'a@x.io', password: 'matkhau123' }), 'invalid_username');
   await rejects(s.call('POST', '/v1/auth/register', { username: 'hiep', email: 'a@x.io', password: 'ngan' }), 'password_too_short');
-  await rejects(s.call('POST', '/v1/auth/register', { username: 'hiep', email: 'b@x.io', password: 'matkhau123' }), 'email_not_allowed');
   const code = await register(s, { username: 'hiep' });
   await s.call('POST', '/v1/auth/verify', { email: 'a@x.io', code });
   await rejects(s.call('POST', '/v1/auth/register', { username: 'khac', email: 'a@x.io', password: 'matkhau123' }), 'email_taken');
@@ -176,28 +175,38 @@ test('đăng xuất thu hồi token máy này; xóa tài khoản cần đúng m�
 // --- tính tiền & quản trị -----------------------------------------------------
 import { createAdmin } from '../src/adminApi.mjs';
 
-test('tài khoản mới có 10 phút dùng thử; mỗi email một lần', async () => {
+test('tài khoản mới có $0,66 dùng thử; mỗi email một lần', async () => {
   const s = setup();
   const tok = await login(s);
-  assert.equal((await s.call('GET', '/v1/billing', {}, tok)).body.balance_seconds, 600);
+  const b0 = (await s.call('GET', '/v1/billing', {}, tok)).body;
+  assert.equal(b0.balance_usd, 0.66);
+  assert.equal(b0.price_per_min, 0.066);
+  assert.ok(Math.abs(b0.balance_seconds - 600) < 1e-6);
   await login(s); // đăng nhập máy thứ hai: không cộng thêm
-  assert.equal((await s.call('GET', '/v1/billing', {}, tok)).body.balance_seconds, 600);
+  assert.equal((await s.call('GET', '/v1/billing', {}, tok)).body.balance_usd, 0.66);
   await s.call('POST', '/v1/account/delete', {}, tok);
   const tok2 = await login(s);
-  assert.equal((await s.call('GET', '/v1/billing', {}, tok2)).body.balance_seconds, 0);
+  assert.equal((await s.call('GET', '/v1/billing', {}, tok2)).body.balance_usd, 0);
   await rejects(s.call('POST', '/v1/qwen/token', {}, tok2), 'no_balance');
 });
 
-test('báo cáo cộng dồn chỉ trừ phần tăng thêm; hết phút thì 402', async () => {
+test('báo cáo cộng dồn chỉ trừ phần tăng thêm, mỗi phiên MỘT dòng sổ; hết tiền thì 402', async () => {
   const s = setup({ keysPerUserHour: 100 });
   const tok = await login(s);
   let r = await s.call('POST', '/v1/usage', { session_id: 'a', audio_seconds_sent: 200 }, tok);
-  assert.equal(r.body.balance_seconds, 400);
+  assert.equal(r.body.balance_usd, 0.44); // 0,66 − 200 s × 0,066/60
   r = await s.call('POST', '/v1/usage', { session_id: 'a', audio_seconds_sent: 250, input_audio_tokens: 1750 }, tok);
-  assert.equal(r.body.balance_seconds, 350);
+  assert.equal(r.body.balance_usd, 0.385);
   r = await s.call('POST', '/v1/usage', { session_id: 'a', audio_seconds_sent: 100 }, tok); // số cũ hơn: không hoàn
-  assert.equal(r.body.balance_seconds, 350);
+  assert.equal(r.body.balance_usd, 0.385);
+  r = await s.call('POST', '/v1/usage', { session_id: 'a', audio_seconds_sent: 251 }, tok); // 1 giây = $0,0011
+  assert.equal(r.body.balance_usd, 0.3839);
+  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM ledger WHERE kind = 'usage'").get().n, 1);
+  const lg = (await s.call('GET', '/v1/billing', {}, tok)).body.ledger;
+  assert.deepEqual(lg.map((l) => [l.kind, l.count]).sort(), [['trial', 1], ['usage', 1]]);
+  assert.equal(lg.find((l) => l.kind === 'usage').seconds, -251);
   await s.call('POST', '/v1/usage', { session_id: 'b', audio_seconds_sent: 400 }, tok);
+  assert.equal(s.db.prepare("SELECT COUNT(*) n FROM ledger WHERE kind = 'usage'").get().n, 2);
   await rejects(s.call('POST', '/v1/qwen/token', {}, tok), 'no_balance');
 });
 
@@ -208,10 +217,11 @@ test('đơn chuyển khoản: tạo, admin xác nhận thì cộng phút một l
   s.app.billing.set('bank_bin', '970436'); s.app.billing.set('bank_account', '0123'); s.app.billing.set('bank_holder', 'NGUYEN A');
   const o = (await s.call('POST', '/v1/billing/orders', { pack_id: 'p30' }, tok)).body;
   assert.match(o.code, /^XP[0-9A-F]{6}$/);
-  assert.equal(o.amount_vnd, 49000);
+  assert.equal(o.amount_usd, 1.99);
+  assert.equal(o.amount_vnd, 52000); // 1,99 USD × 26.000 làm tròn lên 1.000 đ
   assert.ok(o.qr_url.includes('addInfo=' + o.code));
 
-  const admin = createAdmin({ db: s.db, cfg: { secret: 's', adminPassword: 'mat-khau-admin-dai' }, billing: s.app.billing, log: () => {} });
+  const admin = createAdmin({ db: s.db, cfg: { secret: 's', adminPassword: 'mat-khau-admin-dai' }, billing: s.app.billing, log: () => {}, ledgerSummary: s.app.ledgerSummary });
   const q = new URLSearchParams();
   const A = (m, p, body = {}, headers = {}) => admin.handle(m, p, { headers }, body, '1.1.1.1', q);
   await rejects(A('GET', '/admin/api/orders'), 'unauthorized');
@@ -223,14 +233,19 @@ test('đơn chuyển khoản: tạo, admin xác nhận thì cộng phút một l
   const id = s.db.prepare('SELECT id FROM orders').get().id;
   await A('POST', `/admin/api/orders/${id}/paid`, {}, H);
   await rejects(A('POST', `/admin/api/orders/${id}/paid`, {}, H), 'order_not_pending');
-  assert.equal((await s.call('GET', '/v1/billing', {}, tok)).body.balance_seconds, 600 + 1800);
+  assert.equal((await s.call('GET', '/v1/billing', {}, tok)).body.balance_usd, 0.66 + 1.99);
   const ov = (await A('GET', '/admin/api/overview', {}, H)).body;
-  assert.equal(ov.period.revenue_vnd, 49000);
+  assert.equal(ov.period.revenue_usd, 1.99);
   assert.equal(ov.daily.length, 30);
   const u = (await A('GET', '/admin/api/users', {}, H)).body.users[0];
-  assert.equal(u.paid_vnd, 49000);
-  await A('POST', `/admin/api/users/${u.id}/grant`, { minutes: 5, note: 'tặng' }, H);
-  assert.equal((await s.call('GET', '/v1/billing', {}, tok)).body.balance_seconds, 600 + 1800 + 300);
+  assert.equal(u.paid_usd, 1.99);
+  await A('POST', `/admin/api/users/${u.id}/grant`, { usd: 0.0125, note: 'tặng' }, H);
+  assert.equal((await s.call('GET', '/v1/billing', {}, tok)).body.balance_usd, 2.6625);
+  // quản trị nạp theo gói: ví nhận tiền của gói (có thưởng), tính vào doanh thu
+  await A('POST', `/admin/api/users/${u.id}/topup`, { pack_id: 'p120' }, H);
+  assert.equal((await s.call('GET', '/v1/billing', {}, tok)).body.balance_usd, 2.6625 + 7.92);
+  assert.equal((await A('GET', '/admin/api/overview', {}, H)).body.period.revenue_usd, 1.99 + 6.49);
+  await rejects(A('POST', `/admin/api/users/${u.id}/topup`, { pack_id: 'nope' }, H), 'invalid_pack');
 });
 
 test('x đo được chỉ dùng khi đủ dữ liệu; chưa đủ thì giá sàn theo x giả định', () => {
@@ -239,21 +254,48 @@ test('x đo được chỉ dùng khi đủ dữ liệu; chưa đủ thì giá s�
   const few = { billed_minutes: 0.05, api_cost_usd: 0, cost_per_min_usd: 0 };
   assert.deepEqual(b.chooseX(few), { x: 0.0257, source: 'assumed' });
   const p = b.pricing(b.chooseX(few).x);
-  assert.ok(p.perMinDirect > 1100 && p.perMinDirect < 1160, String(p.perMinDirect)); // ~1.130 đ/phút, không phải 34 đ
+  assert.ok(p.perMinDirect > 0.042 && p.perMinDirect < 0.045, String(p.perMinDirect)); // ~$0,0435/phút, không phải $0,0013
   assert.deepEqual(b.chooseX({ billed_minutes: 120, api_cost_usd: 2.4, cost_per_min_usd: 0.02 }), { x: 0.02, source: 'measured' });
 });
 
 test('quản trị tạo tài khoản với hạn mức; người đó đăng nhập được, không nhận thêm dùng thử', async () => {
   const s = setup();
-  const admin = createAdmin({ db: s.db, cfg: { secret: 's', adminPassword: 'mat-khau-admin-dai' }, billing: s.app.billing, log: () => {} });
+  const admin = createAdmin({ db: s.db, cfg: { secret: 's', adminPassword: 'mat-khau-admin-dai' }, billing: s.app.billing, log: () => {}, ledgerSummary: s.app.ledgerSummary });
   const A = (m, p, body = {}, headers = {}) => admin.handle(m, p, { headers }, body, '1.1.1.1', new URLSearchParams());
   const lg = await A('POST', '/admin/api/login', { password: 'mat-khau-admin-dai' }, { 'x-admin': '1' });
   const H = { 'x-admin': '1', cookie: lg.headers['set-cookie'].split(';')[0] };
-  const r = (await A('POST', '/admin/api/users', { username: 'khach1', email: 'Khach@ngoai.vn', minutes: 120 }, H)).body;
-  assert.equal(r.user.balance_s, 7200);
+  const r = (await A('POST', '/admin/api/users', { username: 'khach1', email: 'Khach@ngoai.vn', pack_id: 'p120' }, H)).body;
+  assert.equal(r.user.balance_usd, 7.92);
   assert.ok(r.password.length >= 12);
-  await rejects(A('POST', '/admin/api/users', { username: 'khach2', email: 'khach@ngoai.vn', minutes: 1 }, H), 'email_taken');
+  await rejects(A('POST', '/admin/api/users', { username: 'khach2', email: 'khach@ngoai.vn', usd: 1 }, H), 'email_taken');
   const tok = (await s.call('POST', '/v1/auth/login', { login: 'khach1', password: r.password, device: 'x' })).body.access_token;
-  assert.equal((await s.call('GET', '/v1/billing', {}, tok)).body.balance_seconds, 7200); // không cộng 10 phút dùng thử
+  assert.equal((await s.call('GET', '/v1/billing', {}, tok)).body.balance_usd, 7.92); // không cộng dùng thử
   await s.call('POST', '/v1/auth/start', { email: 'khach@ngoai.vn' }); // quên mật khẩu được dù ngoài danh sách
+});
+
+test('email ngoài danh sách duyệt sẵn: đăng ký được nhưng chờ duyệt; không có key, không dùng thử; duyệt thì có', async () => {
+  const s = setup();
+  await s.call('POST', '/v1/auth/register', { username: 'khach', email: 'b@x.io', password: 'matkhau123' });
+  const code = s.sent.at(-1).c;
+  const r = (await s.call('POST', '/v1/auth/verify', { email: 'b@x.io', code })).body;
+  assert.equal(r.status, 'pending');
+  await rejects(s.call('POST', '/v1/qwen/token', {}, r.access_token), 'account_pending');
+  assert.equal((await s.call('GET', '/v1/billing', {}, r.access_token)).body.balance_usd, 0);
+  // gửi lại mã / quên mật khẩu cho tài khoản đã có vẫn được; email lạ chưa có tài khoản thì không
+  await s.call('POST', '/v1/auth/start', { email: 'b@x.io' }, undefined, '2.2.2.2').catch((e) => assert.equal(e.code, 'wait_before_resend'));
+  await rejects(s.call('POST', '/v1/auth/start', { email: 'z@x.io' }), 'email_not_allowed');
+  // quản trị duyệt -> có 10 phút dùng thử và lấy được key
+  const { createAdmin } = await import('../src/adminApi.mjs');
+  const admin = createAdmin({ db: s.db, cfg: { secret: 's', adminPassword: 'mat-khau-admin-dai' }, billing: s.app.billing, log: () => {}, ledgerSummary: s.app.ledgerSummary });
+  const A = (m, p, body = {}, headers = {}) => admin.handle(m, p, { headers }, body, '1.1.1.1', new URLSearchParams());
+  const lg = await A('POST', '/admin/api/login', { password: 'mat-khau-admin-dai' }, { 'x-admin': '1' });
+  const H = { 'x-admin': '1', cookie: lg.headers['set-cookie'].split(';')[0] };
+  const uid = s.db.prepare("SELECT id FROM users WHERE email='b@x.io'").get().id;
+  await A('POST', `/admin/api/users/${uid}/status`, { status: 'active' }, H);
+  assert.equal((await s.call('GET', '/v1/billing', {}, r.access_token)).body.balance_usd, 0.66);
+  assert.ok((await s.call('POST', '/v1/qwen/token', {}, r.access_token)).body.token);
+  // khóa rồi mở lại không tặng thêm
+  await A('POST', `/admin/api/users/${uid}/status`, { status: 'blocked' }, H);
+  await A('POST', `/admin/api/users/${uid}/status`, { status: 'active' }, H);
+  assert.equal(s.app.billing.balance(uid), 0.66);
 });

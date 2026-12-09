@@ -97,12 +97,14 @@ class ScreenshotTest {
             ) {
                 BillingContent(
                     billing = Billing(
-                        balanceSeconds = 437.0, trialMinutes = 10,
-                        packs = listOf(Pack("p30", 30, 49000), Pack("p120", 120, 169000), Pack("p300", 300, 389000)),
-                        orders = listOf(Order("XP3F9A21", 120, 169000, "pending", 1765200000)),
-                        ledger = listOf(LedgerItem("usage", 1765200000, -163.0, 0), LedgerItem("trial", 1765100000, 600.0, 0)),
-                        transferEnabled = true,
+                        balanceUsd = 0.4807, balanceSeconds = 437.0, pricePerMin = 0.066, trialUsd = 0.66,
+                        packs = listOf(Pack("p30", 30, 1.99, 1.99), Pack("p120", 120, 6.49, 7.92), Pack("p300", 300, 14.99, 19.8)),
+                        orders = listOf(Order("XP3F9A21", 6.49, 7.92, "pending", 1765200000)),
+                        ledger = listOf(LedgerItem("usage", 1765200000, -163.0, -0.1793, "2025-12-08", 3),
+                            LedgerItem("trial", 1765100000, 600.0, 0.66, null, 1)),
+                        transferEnabled = true, transferAuto = true, playEnabled = true,
                     ),
+                    playPrices = mapOf("p30" to "52.000 ₫", "p120" to "169.000 ₫", "p300" to "389.000 ₫"),
                     busy = false, error = null, onRefresh = {}, onBuy = {},
                 )
             }
@@ -112,7 +114,7 @@ class ScreenshotTest {
     @Composable
     private fun Auth(step: AuthStep, fields: AuthFields, error: String? = null, resendIn: Int = 0) = AuthContent(
         step = step, fields = fields, onFields = {}, busy = false, error = error, resendIn = resendIn, onGo = {},
-        onLogin = {}, onRegister = {}, onVerify = {}, onSendCode = {}, onReset = {},
+        onLogin = {}, onRegister = {}, onVerify = {}, onSendCode = {}, onReset = {}, onGoogle = {},
     )
 
     @Test

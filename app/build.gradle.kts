@@ -54,6 +54,11 @@ kotlin {
 
 dependencies {
     implementation(project(":shared"))
+    // Đăng nhập bằng Google: Credential Manager (bảng chọn tài khoản Google của Android), trả ID token cho máy chủ.
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("com.android.billingclient:billing-ktx:8.0.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     // Mô hình trên máy: Whisper tiny (lang/WhisperLid) và Silero VAD (audio/SpeechDetector).
     // Không dùng chung với thư viện nào khác kèm libonnxruntime.so riêng (vd. sherpa-onnx): hai bản cùng tên không nạp chung
     // được, và JNI của mỗi bản đòi ký hiệu gắn đúng phiên bản của nó (OrtGetApiBase@VERS_1.28.0).

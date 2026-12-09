@@ -75,6 +75,7 @@ class Account(context: Context, private val api: AccountApi = AccountApi(OkHttpC
     suspend fun sendCode(email: String) = api.sendCode(email)
     suspend fun verify(email: String, code: String) = save(api.verify(email, code, device))
     suspend fun login(login: String, password: String) = save(api.login(login, password, device))
+    suspend fun google(idToken: String) = save(api.google(idToken, device))
     suspend fun reset(email: String, code: String, password: String) = save(api.reset(email, code, password, device))
 
     suspend fun logout() {
@@ -124,6 +125,12 @@ class Account(context: Context, private val api: AccountApi = AccountApi(OkHttpC
     }
 
     suspend fun qrImage(url: String): ByteArray? = api.bytes(url)
+
+    /** Giao dịch Google Play vừa trả: máy chủ kiểm với Google, nạp ví, consume. */
+    suspend fun playPurchase(productId: String, purchaseToken: String): Double? {
+        val s = _session.value ?: throw ApiError("unauthorized", 401)
+        return guard { api.playPurchase(s.token, productId, purchaseToken) }
+    }
 
     /** Máy chủ không nhận token nữa (bị thu hồi): đăng xuất trên máy. */
     private suspend fun <T> guard(block: suspend () -> T): T = try {

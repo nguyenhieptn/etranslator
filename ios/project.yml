@@ -1,0 +1,42 @@
+# XcodeGen: ./run.sh sinh expanda.xcodeproj từ file này (project Xcode không lưu trong git).
+name: expanda
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: 22395NL73D # Personal Team (Apple ID miễn phí) đăng nhập trong Xcode; đổi khi có tài khoản công ty
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+targets:
+  expanda:
+    type: application
+    platform: iOS
+    sources:
+      - path: iosApp
+        excludes: [Info.plist]
+    info:
+      path: iosApp/Info.plist
+      properties:
+        CFBundleDisplayName: expanda
+        NSMicrophoneUsageDescription: Thu tiếng nói để gửi đi dịch.
+        UIBackgroundModes: [audio]
+        CADisableMinimumFrameDurationOnPhone: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.etranslator.dev # mã thử; mã chính thức chốt trước khi lên App Store
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": $(SRCROOT)/build/bin/iosArm64/debugFramework
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": $(SRCROOT)/build/bin/iosSimulatorArm64/debugFramework
+        OTHER_LDFLAGS: [-framework, Expanda]
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+schemes:
+  expanda:
+    build:
+      targets:
+        expanda: all

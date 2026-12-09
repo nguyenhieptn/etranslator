@@ -5,6 +5,7 @@
 //   POST /v1/auth/verify   {email, code, device?}                -> {access_token, email, username}
 //                          (xác minh đăng ký; cũng là đăng nhập bằng mã)
 //   POST /v1/auth/login    {login, password, device?}            -> {access_token, ...}; login = tên đăng nhập hoặc email
+//   POST /v1/auth/google   {id_token, device?}                   -> {access_token, ...}; đăng nhập/đăng ký bằng Google
 //   POST /v1/auth/start    {email}                               -> gửi (lại) mã: quên mật khẩu, gửi lại mã xác minh
 //   POST /v1/auth/reset    {email, code, password, device?}      -> đặt mật khẩu mới, đăng xuất mọi máy, {access_token}
 //   POST /v1/auth/logout   (Bearer)                              -> thu hồi token của máy này
@@ -13,12 +14,14 @@
 // Dịch + tính tiền (đơn vị: giây âm thanh thực gửi)
 //   POST /v1/qwen/token    (Bearer)                              -> {token, expires_at, url, model, balance_seconds}; hết phút: 402
 //   POST /v1/usage         (Bearer) {session_id, audio_seconds_sent, ...} số CỘNG DỒN của phiên; trừ phần tăng thêm
-//   GET  /v1/billing       (Bearer)                              -> số dư, gói, đơn, lịch sử
-//   POST /v1/billing/orders (Bearer) {pack_id}                    -> đơn chuyển khoản (mã đơn ghi trong nội dung chuyển)
+//   GET  /v1/billing       (Bearer)                              -> số dư, gói (USD), đơn, lịch sử
+//   POST /v1/billing/orders (Bearer) {pack_id}                    -> đơn chuyển khoản: amount_usd + amount_vnd (quy theo tỷ giá)
 // GET /health
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { hashPassword, verifyPassword } from './password.mjs';
 import { createBilling } from './billing.mjs';
+import { createPay } from './pay.mjs';
+import { createGoogleVerifier } from './google.mjs';
 
 const now = () => Math.floor(Date.now() / 1000);
 export const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
@@ -30,8 +33,10 @@ export class HttpError extends Error {
   constructor(status, code, extra) { super(code); this.status = status; this.code = code; this.extra = extra; }
 }
 
-export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.log }) {
+export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.log, verifyGoogle }) {
   const billing = createBilling(db, cfg);
+  const pay = createPay({ db, cfg, billing, log, fetchFn });
+  const checkGoogle = verifyGoogle ?? createGoogleVerifier({ clientIds: cfg.googleClientIds ?? [], fetchFn });
   const hash = (s) => createHash('sha256').update(cfg.secret).update('\0').update(s).digest('hex');
   const ipHits = new Map(); // "loại:ip" -> [thời điểm]
 
@@ -45,12 +50,16 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     if (ipHits.size > 10000) ipHits.clear();
   }
 
-  function allowed(email) {
-    // Tài khoản đã có (vd. quản trị tạo sẵn) luôn được: để dùng "Quên mật khẩu".
-    if (db.prepare('SELECT 1 FROM users WHERE email = ? AND verified = 1 AND password_hash IS NOT NULL').get(email)) return true;
+  /**
+   * Đăng ký mở cho mọi người (09/12/2026); email trong danh sách "được duyệt sẵn" (allowed_emails, có thể là "*" hay
+   * "@tenmien") thì dùng được ngay, còn lại tài khoản ở trạng thái 'pending' tới khi quản trị duyệt ở /admin
+   * (duyệt mới được phút dùng thử và key dịch).
+   */
+  function preApproved(email) {
     const list = billing.allowedEmails();
     return list.includes('*') || list.includes(email) || list.some((a) => a.startsWith('@') && email.endsWith(a));
   }
+  const newStatus = (email) => (preApproved(email) ? 'active' : 'pending');
 
   const normEmail = (v) => String(v ?? '').trim().toLowerCase();
   const deviceName = (b) => String(b.device ?? '').slice(0, 80) || null;
@@ -66,20 +75,21 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     const row = db.prepare(`SELECT d.id device_id, d.revoked, u.id user_id, u.email, u.username, u.status, u.password_hash
       FROM devices d JOIN users u ON u.id = d.user_id WHERE d.token_hash = ?`).get(hash(m[1]));
     if (!row || row.revoked) throw new HttpError(401, 'unauthorized');
-    if (row.status !== 'active') throw new HttpError(403, 'account_blocked');
+    if (row.status === 'blocked') throw new HttpError(403, 'account_blocked');
     db.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').run(now(), row.device_id);
     return row;
   }
 
   function issueDevice(user, body) {
-    if (user.status !== 'active') throw new HttpError(403, 'account_blocked');
+    if (user.status === 'blocked') throw new HttpError(403, 'account_blocked');
     const token = 'xp_' + randomBytes(32).toString('base64url');
     const name = deviceName(body);
     // Dùng thử: lần đầu đăng nhập được (cả tài khoản có từ trước khi tính tiền); mỗi email một lần.
-    if (billing.grantTrial(user)) log(`trial ${user.email}`);
+    // Tài khoản chờ duyệt nhận dùng thử lúc được duyệt (adminApi).
+    if (user.status === 'active' && billing.grantTrial(user)) log(`trial ${user.email}`);
     db.prepare('INSERT INTO devices(user_id, token_hash, name, created_at, last_seen) VALUES (?,?,?,?,?)')
       .run(user.id, hash(token), name, now(), now());
-    return { access_token: token, email: user.email, username: user.username ?? null };
+    return { access_token: token, email: user.email, username: user.username ?? null, status: user.status };
   }
 
   // --- mã 6 số qua email ---------------------------------------------------
@@ -118,7 +128,6 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     if (!USERNAME_RE.test(username) || username.includes('..')) throw new HttpError(400, 'invalid_username');
     if (!EMAIL_RE.test(email)) throw new HttpError(400, 'invalid_email');
     checkPassword(b.password);
-    if (!allowed(email)) throw new HttpError(403, 'email_not_allowed');
     const byEmail = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     if (byEmail && byEmail.verified && byEmail.password_hash) throw new HttpError(409, 'email_taken');
     const byName = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
@@ -128,8 +137,8 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
       // Chưa xác minh, hoặc tài khoản cũ đăng nhập bằng mã chưa có mật khẩu: đặt tên + mật khẩu, xác minh lại email.
       db.prepare('UPDATE users SET username = ?, password_hash = ?, verified = 0 WHERE id = ?').run(username, ph, byEmail.id);
     } else {
-      db.prepare('INSERT INTO users(email, username, password_hash, verified, created_at) VALUES (?,?,?,0,?)')
-        .run(email, username, ph, now());
+      db.prepare('INSERT INTO users(email, username, password_hash, verified, status, created_at) VALUES (?,?,?,0,?,?)')
+        .run(email, username, ph, newStatus(email), now());
     }
     await sendNewCode(email);
     log(`auth.register ${username} <${email}>`);
@@ -140,7 +149,9 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     limitIp('code', ip, 10, 3600);
     const email = normEmail(b.email);
     if (!EMAIL_RE.test(email)) throw new HttpError(400, 'invalid_email');
-    if (!allowed(email)) throw new HttpError(403, 'email_not_allowed');
+    if (!preApproved(email) && !db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) {
+      throw new HttpError(403, 'email_not_allowed');
+    }
     await sendNewCode(email);
     log(`auth.start ${email}`);
     return { ok: true, expires_in: 600 };
@@ -150,15 +161,16 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     limitIp('verify', ip, 30, 3600);
     const email = normEmail(b.email);
     consumeCode(email, b.code);
-    db.prepare('INSERT INTO users(email, verified, created_at) VALUES (?, 1, ?) ON CONFLICT(email) DO UPDATE SET verified = 1')
-      .run(email, now());
+    db.prepare('INSERT INTO users(email, verified, status, created_at) VALUES (?, 1, ?, ?) ON CONFLICT(email) DO UPDATE SET verified = 1')
+      .run(email, newStatus(email), now());
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     const r = issueDevice(user, b);
     log(`auth.verify ${email} device=${deviceName(b) ?? '-'}`);
     return r;
   }
 
-  async function login(b, ip) {
+  /** Kiểm tên/email + mật khẩu (khóa sau 5 lần sai); trả hàng users. Dùng cho app và trang web. */
+  async function checkLogin(b, ip) {
     limitIp('login', ip, 30, 3600);
     const id = String(b.login ?? '').trim().toLowerCase();
     const password = String(b.password ?? '');
@@ -181,8 +193,60 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     }
     db.prepare('UPDATE users SET failed_logins = 0, locked_until = 0 WHERE id = ?').run(user.id);
     if (!user.verified) throw new HttpError(403, 'email_not_verified', { email: user.email });
+    if (user.status === 'blocked') throw new HttpError(403, 'account_blocked');
+    return user;
+  }
+
+  async function login(b, ip) {
+    const user = await checkLogin(b, ip);
     const r = issueDevice(user, b);
     log(`auth.login ${user.email} device=${deviceName(b) ?? '-'}`);
+    return r;
+  }
+
+  /** Tên đăng nhập chưa ai dùng, lấy từ phần trước @ của email (tài khoản tạo bằng Google). */
+  function freeUsername(email) {
+    let base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_.]/g, '').replace(/\.{2,}/g, '.')
+      .replace(/^[._]+|[._]+$/g, '').slice(0, 16);
+    if (base.length < 3) base = (base + 'user').slice(0, 16);
+    const taken = (u) => db.prepare('SELECT 1 FROM users WHERE username = ?').get(u);
+    if (!taken(base)) return base;
+    for (let i = 0; i < 50; i++) {
+      const u = `${base.slice(0, 15)}${randomInt(1000, 10000)}`;
+      if (!taken(u)) return u;
+    }
+    return `u${randomBytes(6).toString('hex')}`;
+  }
+
+  /**
+   * Đăng nhập bằng Google: email Google đã xác minh. Email đã có tài khoản thì vào tài khoản đó (kể cả tài khoản có
+   * mật khẩu: Google đã chứng minh chủ email). Chưa có thì tạo mới (theo danh sách email được dùng như đăng ký) và
+   * được dùng thử như mọi tài khoản (mỗi email một lần).
+   */
+  /** Người dùng của một ID token Google (tạo tài khoản nếu chưa có); dùng cho app và trang web. */
+  async function googleUser(b, ip) {
+    limitIp('google', ip, 30, 3600);
+    const g = await checkGoogle(b.id_token);
+    if (!EMAIL_RE.test(g.email)) throw new HttpError(400, 'invalid_email');
+    let user = db.prepare('SELECT * FROM users WHERE email = ?').get(g.email);
+    if (!user) {
+      db.prepare('INSERT INTO users(email, username, verified, status, created_at) VALUES (?,?,1,?,?)')
+        .run(g.email, freeUsername(g.email), newStatus(g.email), now());
+      log(`auth.google new ${g.email}`);
+    } else if (!user.verified) {
+      db.prepare('UPDATE users SET verified = 1 WHERE id = ?').run(user.id);
+    }
+    user = db.prepare('SELECT * FROM users WHERE email = ?').get(g.email);
+    if (!user.username) db.prepare('UPDATE users SET username = ? WHERE id = ?').run(freeUsername(g.email), user.id);
+    user = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+    if (user.status === 'blocked') throw new HttpError(403, 'account_blocked');
+    return user;
+  }
+
+  async function authGoogle(b, ip) {
+    const user = await googleUser(b, ip);
+    const r = issueDevice(user, b);
+    log(`auth.google ${user.email} device=${deviceName(b) ?? '-'}`);
     return r;
   }
 
@@ -221,11 +285,12 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
 
   // --- dịch ----------------------------------------------------------------
   async function qwenToken(who) {
+    if (who.status === 'pending') throw new HttpError(403, 'account_pending');
     const t = now();
     const perHour = db.prepare('SELECT COUNT(*) n FROM key_issues WHERE user_id = ? AND at > ?').get(who.user_id, t - 3600).n;
     if (perHour >= cfg.keysPerUserHour) throw new HttpError(429, 'user_key_limit');
     const bal = billing.balance(who.user_id);
-    if (bal <= 0) throw new HttpError(402, 'no_balance', { balance_seconds: bal });
+    if (bal <= 0) throw new HttpError(402, 'no_balance', { balance_seconds: 0, balance_usd: bal });
     const today = db.prepare('SELECT COUNT(*) n FROM key_issues WHERE at > ?').get(t - 86400).n;
     if (today >= cfg.keysPerDayGlobal) throw new HttpError(503, 'global_key_limit');
 
@@ -246,7 +311,8 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     db.prepare('INSERT INTO key_issues(user_id, device_id, at, expires_at) VALUES (?,?,?,?)')
       .run(who.user_id, who.device_id, t, body.expires_at);
     log(`qwen.token ${who.email} device=${who.device_id} ttl=${body.expires_at - t}s`);
-    return { token: body.token, expires_at: body.expires_at, url: cfg.realtimeUrl, model: cfg.model, balance_seconds: bal };
+    return { token: body.token, expires_at: body.expires_at, url: cfg.realtimeUrl, model: cfg.model,
+      balance_seconds: billing.balanceSeconds(who.user_id), balance_usd: bal };
   }
 
   /** Báo cáo CỘNG DỒN của một phiên (gửi nhiều lần): cập nhật số liệu và trừ phần giây âm thanh tăng thêm. */
@@ -272,23 +338,42 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
         mx(prev.output_audio_tokens, n.outTok), mx(prev.output_text_tokens, n.textTok), prev.id);
       delta = Math.max(0, n.secs - (prev.audio_seconds_sent ?? 0));
     }
-    if (delta > 0) billing.add(who.user_id, 'usage', -delta, { ref: sid, actor: 'app' });
-    return { ok: true, balance_seconds: billing.balance(who.user_id) };
+    if (delta > 0) billing.charge(who.user_id, sid, delta);
+    return { ok: true, balance_seconds: billing.balanceSeconds(who.user_id), balance_usd: billing.balance(who.user_id) };
+  }
+
+  /**
+   * Lịch sử ví theo mục: nạp/tặng/dùng thử từng dòng; dịch gộp theo ngày (giờ Việt Nam), count = số lần dịch.
+   * {kind, at, seconds, credit_usd, amount_usd, ref, count}, mới nhất trước.
+   */
+  function ledgerSummary(userId, limit = 60) {
+    const tz = 7 * 3600;
+    return db.prepare(`SELECT kind, at, seconds, credit_usd, amount_usd, ref, note, count FROM (
+        SELECT kind, at, seconds, credit_micro / 1e6 credit_usd, amount_usd, ref, note, 1 count FROM ledger
+          WHERE user_id = ? AND kind != 'usage'
+        UNION ALL
+        SELECT 'usage', MIN(at), SUM(seconds), SUM(credit_micro) / 1e6, 0, strftime('%Y-%m-%d', at + ${tz}, 'unixepoch') d, NULL, COUNT(*)
+          FROM ledger WHERE user_id = ? AND kind = 'usage' GROUP BY d)
+      ORDER BY at DESC LIMIT ?`).all(userId, userId, limit);
   }
 
   function billingInfo(who) {
     const bank = billing.bank();
     return {
-      balance_seconds: billing.balance(who.user_id),
-      packs: billing.packs().map((p) => ({ id: p.id, minutes: p.minutes, price_vnd: p.price_vnd })),
-      orders: db.prepare(`SELECT code, minutes, amount_vnd, status, created_at, paid_at FROM orders WHERE user_id = ?
-        ORDER BY id DESC LIMIT 10`).all(who.user_id),
-      ledger: db.prepare(`SELECT kind, MIN(at) at, SUM(seconds) seconds, amount_vnd, ref FROM ledger WHERE user_id = ?
-        GROUP BY CASE WHEN kind = 'usage' THEN 'u:' || COALESCE(ref, id) ELSE 'x:' || id END
-        ORDER BY at DESC LIMIT 30`).all(who.user_id),
-      trial_minutes: billing.num('trial_minutes'),
+      balance_seconds: billing.balanceSeconds(who.user_id),
+      balance_usd: billing.balance(who.user_id),
+      price_per_min: billing.rate(),
+      packs: billing.packs().map((p) => ({ id: p.id, minutes: Math.round(p.credit_usd / (billing.rate() || 1)),
+        price_usd: p.price_usd, credit_usd: p.credit_usd, play_product_id: p.play_product_id || p.id })),
+      orders: db.prepare(`SELECT code, minutes, amount_usd, credit_usd, amount_vnd, status, created_at, paid_at FROM orders
+        WHERE user_id = ? ORDER BY id DESC LIMIT 10`).all(who.user_id),
+      ledger: ledgerSummary(who.user_id),
+      trial_usd: billing.num('trial_usd'),
       transfer_enabled: !!(bank.account && bank.bin),
-      play_enabled: false,
+      play_enabled: pay.playEnabled(),
+      // Chuyển khoản được tự xác nhận (SePay): app chờ và báo ngay khi tiền về.
+      transfer_auto: pay.sepayEnabled(),
+      account_tag: pay.accountTag(who.user_id),
     };
   }
 
@@ -299,10 +384,10 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     if (pending >= 5) throw new HttpError(429, 'too_many_pending_orders');
     const o = billing.createOrder({ id: who.user_id }, String(b.pack_id ?? ''));
     if (!o) throw new HttpError(400, 'invalid_pack');
-    log(`order ${o.code} ${who.email} ${o.minutes}p ${o.amount_vnd}đ`);
+    log(`order ${o.code} ${who.email} ${o.pack_id} $${o.amount_usd} -> $${o.credit_usd} = ${o.amount_vnd}đ`);
     const q = new URLSearchParams({ amount: String(o.amount_vnd), addInfo: o.code, accountName: bank.holder });
     return {
-      code: o.code, minutes: o.minutes, amount_vnd: o.amount_vnd,
+      code: o.code, minutes: o.minutes, amount_usd: o.amount_usd, credit_usd: o.credit_usd, amount_vnd: o.amount_vnd, usd_vnd: billing.num('usd_vnd'),
       bank_name: bank.name, bank_account: bank.account, bank_holder: bank.holder,
       // Ảnh VietQR theo chuẩn NAPAS (app quét được bằng mọi app ngân hàng Việt Nam).
       qr_url: `https://img.vietqr.io/image/${encodeURIComponent(bank.bin)}-${encodeURIComponent(bank.account)}-compact2.png?${q}`,
@@ -314,7 +399,7 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     const u = db.prepare(`SELECT COALESCE(SUM(audio_seconds_sent),0) audio_seconds, COUNT(*) sessions
       FROM usage WHERE user_id = ? AND at > ?`).get(who.user_id, since);
     return { email: who.email, username: who.username ?? null, has_password: !!who.password_hash, last_24h: u,
-      balance_seconds: billing.balance(who.user_id) };
+      balance_seconds: billing.balanceSeconds(who.user_id), balance_usd: billing.balance(who.user_id) };
   }
 
   // Định tuyến. Trả {status, body}.
@@ -324,6 +409,7 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     'POST /v1/auth/start': (req, b, ip) => authStart(b, ip),
     'POST /v1/auth/verify': (req, b, ip) => authVerify(b, ip),
     'POST /v1/auth/login': (req, b, ip) => login(b, ip),
+    'POST /v1/auth/google': (req, b, ip) => authGoogle(b, ip),
     'POST /v1/auth/reset': (req, b, ip) => reset(b, ip),
     'POST /v1/auth/logout': (req) => logout(auth(req)),
     'POST /v1/account/delete': (req, b) => deleteAccount(auth(req), b),
@@ -332,6 +418,8 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     'POST /v1/usage': (req, b) => usage(auth(req), b),
     'GET /v1/billing': (req) => billingInfo(auth(req)),
     'POST /v1/billing/orders': (req, b) => createOrder(auth(req), b),
+    'POST /v1/billing/play': (req, b) => pay.play(auth(req), b),
+    'POST /v1/pay/sepay': (req, b) => pay.sepay(req, b),
   };
 
   async function handle(method, path, req, body, ip) {
@@ -340,5 +428,5 @@ export function createApp({ db, cfg, sendCode, fetchFn = fetch, log = console.lo
     return { status: 200, body: await r(req, body, ip) };
   }
 
-  return { handle, billing };
+  return { handle, billing, pay, checkLogin, googleUser, ledgerSummary };
 }

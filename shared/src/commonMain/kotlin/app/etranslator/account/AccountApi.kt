@@ -23,27 +23,39 @@ data class Session(val token: String, val email: String, val username: String?)
 /** Key tạm Qwen (st-...) và nơi dùng nó. [expiresAt]: giây UNIX. */
 data class QwenKey(val token: String, val expiresAt: Long, val url: String, val model: String)
 
-/** Gói phút đang bán. */
-data class Pack(val id: String, val minutes: Int, val priceVnd: Long)
+/** Gói nạp đang bán (USD): khách trả [priceUsd], ví nhận [creditUsd] (có thưởng); [minutes] ≈ số phút dịch được. */
+data class Pack(val id: String, val minutes: Int, val priceUsd: Double, val creditUsd: Double, val playProductId: String = id)
 
-/** Đơn mua (chuyển khoản). [status]: pending | paid | cancelled. Thời gian: giây UNIX. */
-data class Order(val code: String, val minutes: Int, val amountVnd: Long, val status: String, val createdAt: Long)
+/** Đơn nạp (chuyển khoản). [status]: pending | paid | cancelled. Thời gian: giây UNIX. */
+data class Order(val code: String, val amountUsd: Double, val creditUsd: Double, val status: String, val createdAt: Long)
 
-/** Một dòng sổ phút: [kind] trial | purchase | grant | adjust | refund | usage; [seconds] âm = bị trừ. */
-data class LedgerItem(val kind: String, val at: Long, val seconds: Double, val amountVnd: Long)
+/**
+ * Một dòng lịch sử ví: [kind] trial | purchase | grant | adjust | refund | usage; [creditUsd] âm = bị trừ.
+ * Dòng usage gộp MỘT ngày: [ref] = ngày (yyyy-MM-dd), [count] = số lần dịch, [seconds] = tổng giây (âm).
+ */
+data class LedgerItem(val kind: String, val at: Long, val seconds: Double, val creditUsd: Double, val ref: String?, val count: Int)
 
+/** Ví: [balanceUsd] số dư, [pricePerMin] USD mỗi phút âm thanh, [balanceSeconds] = số dư quy ra giây. */
 data class Billing(
+    val balanceUsd: Double,
     val balanceSeconds: Double,
-    val trialMinutes: Int,
+    val pricePerMin: Double,
+    val trialUsd: Double,
     val packs: List<Pack>,
     val orders: List<Order>,
     val ledger: List<LedgerItem>,
     val transferEnabled: Boolean,
+    /** Chuyển khoản được máy chủ tự xác nhận (SePay): app chờ và báo ngay khi tiền về. */
+    val transferAuto: Boolean = false,
+    /** Máy chủ kiểm được giao dịch Google Play; [accountTag] gửi kèm lần mua (obfuscatedAccountId). */
+    val playEnabled: Boolean = false,
+    val accountTag: String? = null,
 )
 
 /** Thông tin chuyển khoản của một đơn vừa tạo; [qrUrl] là ảnh VietQR. */
 data class Transfer(
-    val code: String, val minutes: Int, val amountVnd: Long,
+    /** [amountVnd]: số VND phải chuyển khoản, quy từ [amountUsd] theo tỷ giá [usdVnd] của máy chủ. */
+    val code: String, val creditUsd: Double, val amountUsd: Double, val amountVnd: Long, val usdVnd: Double,
     val bankName: String, val bankAccount: String, val bankHolder: String, val qrUrl: String,
 )
 
@@ -90,6 +102,10 @@ class AccountApi(private val http: HttpCall, private val base: String = SERVER_U
             put("email", email); put("code", code); put("password", password); put("device", device)
         }))
 
+    /** Đăng nhập/đăng ký bằng Google: [idToken] là ID token Google cấp cho client của expanda. */
+    suspend fun google(idToken: String, device: String): Session =
+        session(post("/v1/auth/google", body = buildJsonObject { put("id_token", idToken); put("device", device) }))
+
     suspend fun logout(token: String) {
         post("/v1/auth/logout", token)
     }
@@ -110,26 +126,41 @@ class AccountApi(private val http: HttpCall, private val base: String = SERVER_U
         val o = request("/v1/billing", token, null)
         fun arr(k: String) = (o[k] as? JsonArray).orEmpty().map { it.jsonObject }
         return Billing(
+            balanceUsd = o.double("balance_usd") ?: 0.0,
             balanceSeconds = o.double("balance_seconds") ?: 0.0,
-            trialMinutes = o.int("trial_minutes") ?: 0,
-            packs = arr("packs").map { Pack(it.str("id")!!, it.int("minutes")!!, it.long("price_vnd")!!) },
+            pricePerMin = o.double("price_per_min") ?: 0.0,
+            trialUsd = o.double("trial_usd") ?: 0.0,
+            packs = arr("packs").map {
+                val price = it.double("price_usd") ?: 0.0
+                val id = it.str("id")!!
+                Pack(id, it.int("minutes") ?: 0, price, it.double("credit_usd") ?: price, it.str("play_product_id") ?: id)
+            },
             orders = arr("orders").map {
-                Order(it.str("code")!!, it.int("minutes")!!, it.long("amount_vnd")!!, it.str("status")!!, it.long("created_at") ?: 0)
+                Order(it.str("code")!!, it.double("amount_usd") ?: 0.0, it.double("credit_usd") ?: 0.0, it.str("status")!!, it.long("created_at") ?: 0)
             },
             ledger = arr("ledger").map {
-                LedgerItem(it.str("kind")!!, it.long("at") ?: 0, it.double("seconds") ?: 0.0, it.long("amount_vnd") ?: 0)
+                LedgerItem(it.str("kind")!!, it.long("at") ?: 0, it.double("seconds") ?: 0.0, it.double("credit_usd") ?: 0.0,
+                    it.str("ref"), it.int("count") ?: 1)
             },
             transferEnabled = o["transfer_enabled"]?.jsonPrimitive?.booleanOrNull == true,
+            transferAuto = o["transfer_auto"]?.jsonPrimitive?.booleanOrNull == true,
+            playEnabled = o["play_enabled"]?.jsonPrimitive?.booleanOrNull == true,
+            accountTag = o.str("account_tag"),
         )
     }
 
     suspend fun createOrder(token: String, packId: String): Transfer {
         val o = post("/v1/billing/orders", token, buildJsonObject { put("pack_id", packId) })
         return Transfer(
-            o.str("code")!!, o.int("minutes")!!, o.long("amount_vnd")!!,
+            o.str("code")!!, o.double("credit_usd") ?: 0.0, o.double("amount_usd") ?: 0.0, o.long("amount_vnd")!!, o.double("usd_vnd") ?: 0.0,
             o.str("bank_name").orEmpty(), o.str("bank_account").orEmpty(), o.str("bank_holder").orEmpty(), o.str("qr_url")!!,
         )
     }
+
+    /** Gửi giao dịch Google Play cho máy chủ kiểm và nạp ví (gửi lại cùng token không nạp hai lần); trả số dư USD. */
+    suspend fun playPurchase(token: String, productId: String, purchaseToken: String): Double? =
+        post("/v1/billing/play", token, buildJsonObject { put("product_id", productId); put("purchase_token", purchaseToken) })
+            .double("balance_usd")
 
     /** Tải ảnh (mã QR); lỗi thì null. */
     suspend fun bytes(url: String): ByteArray? =

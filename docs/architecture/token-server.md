@@ -66,6 +66,7 @@ Thay cho "đăng nhập chỉ bằng mã email" ở mục 2. Đăng nhập Googl
 | `POST /v1/auth/register {username, email, password}` | Tạo tài khoản chưa xác minh, gửi mã 6 số tới email |
 | `POST /v1/auth/verify {email, code, device}` | Xác minh email (cũng là đăng nhập bằng mã); trả token thiết bị |
 | `POST /v1/auth/login {login, password, device}` | `login` là tên đăng nhập hoặc email. Chưa xác minh: lỗi `email_not_verified` kèm email |
+| `POST /v1/auth/google {id_token, device}` | ID token Google (aud ∈ `GOOGLE_CLIENT_IDS`, email đã xác minh). Email có tài khoản thì vào tài khoản đó; chưa có thì tạo (tên lấy từ email) + dùng thử. Lỗi: `invalid_google_token`, `email_not_verified_google`, `email_not_allowed` |
 | `POST /v1/auth/start {email}` | Gửi (lại) mã: quên mật khẩu, gửi lại mã xác minh. Cách nhau ≥ 60 s |
 | `POST /v1/auth/reset {email, code, password, device}` | Đặt mật khẩu mới, thu hồi token mọi máy, trả token mới |
 | `POST /v1/auth/logout` | Thu hồi token của máy này |
@@ -84,6 +85,11 @@ Theo [mô hình kinh doanh](../product/business-model.md) và [mô hình định
 
 - **Đơn vị:** giây âm thanh thực gửi lên Alibaba (đề xuất ở business-model mục 7.1). Số dư = tổng bảng `ledger`
   (dùng thử, mua gói, tặng, điều chỉnh: cộng; dùng: trừ).
+- **Tiền: USD cho toàn hệ thống** (09/12/2026): giá gói (`packs.price_usd`), đơn (`orders.amount_usd`), sổ phút
+  (`ledger.amount_usd`), doanh thu/lãi gộp/giá sàn ở /admin, màn Gói phút trong app. Chỉ chuyển khoản VietQR dùng VND:
+  `orders.amount_vnd` = giá USD × tỷ giá `usd_vnd` (Cài đặt của /admin) làm tròn LÊN 1.000 đ, chốt lúc tạo đơn.
+  Gói mẫu: 30 phút $1.99, 120 phút $6.49, 300 phút $14.99, 600 phút $27.99. Dữ liệu VND cũ được quy đổi một lần
+  khi máy chủ mở cơ sở dữ liệu (`db.mjs`); cột `packs.price_vnd`, `ledger.amount_vnd` không dùng nữa.
 - **Dùng thử 10 phút** (sửa được trong /admin): cộng ở lần đầu đăng nhập được của mỗi email; nhớ bằng băm email
   (`trial_emails`) nên xóa tài khoản rồi đăng ký lại không được dùng thử lần nữa.
 - **Chặn khi hết phút:** `/v1/qwen/token` trả 402 `no_balance`. App báo `/v1/usage` mỗi 30 s trong lúc dịch (số
@@ -94,7 +100,10 @@ Theo [mô hình kinh doanh](../product/business-model.md) và [mô hình định
   Chưa điền tài khoản ngân hàng trong /admin thì app ẩn nút mua. Google Play Billing / App Store để sau (cột
   "Google Play" của gói đã có chỗ ghi mã sản phẩm). Lưu ý: bán phút dùng trong app qua chợ thì chợ bắt dùng thanh
   toán của chợ; chuyển khoản chỉ hợp lệ cho bản phát hành ngoài chợ hoặc khách doanh nghiệp. Chưa đối chiếu chính sách.
-- **Trang `/admin`** (mật khẩu `ADMIN_PASSWORD` trong `.env`, cookie HttpOnly 12 giờ, khóa 15 phút sau 5 lần sai):
+- **Đăng nhập web + quyền quản trị** (09/12/2026): trang chủ có đăng nhập (mật khẩu hoặc Google), phiên cookie `xps`
+  30 ngày (`web.mjs`). Tài khoản `role='admin'` vào /admin bằng phiên này; `ADMIN_EMAILS` trong `.env` đặt quyền khi khởi
+  động; cấp/bỏ quyền ở tab Người dùng (không tự bỏ quyền của mình được).
+- **Trang `/admin`** (tài khoản quản trị, hoặc mật khẩu dự phòng `ADMIN_PASSWORD` trong `.env`, cookie HttpOnly 12 giờ, khóa 15 phút sau 5 lần sai):
   - Tổng quan: doanh thu, chi phí API (tính từ token: 7,5 / 30 / 20 USD mỗi 1 triệu), lãi gộp, phút đã dịch,
     x đo được (USD mỗi phút), người dùng, phút khách còn giữ, biểu đồ theo ngày và bảng số.
   - Người dùng: số dư, đã dùng, chi phí, đã trả; chi tiết: sổ phút, thiết bị, phiên; cộng/trừ phút, khóa, đăng xuất mọi máy.
@@ -104,3 +113,26 @@ Theo [mô hình kinh doanh](../product/business-model.md) và [mô hình định
     được đăng ký (thay `ALLOWED_EMAILS` khi điền).
 - App: Cài đặt > Gói phút (`ui/BillingSection.kt`): số dư, mua gói, đơn gần đây, lịch sử phút.
 
+
+### Ví tiền thay số phút (09/12/2026)
+- Số dư là tiền USD: `ledger.credit_micro` (micro-USD, số nguyên). Dịch trừ giây âm thanh thực gửi × `price_per_min` / 60
+  (mặc định $0,066/phút, sửa ở /admin > Cài đặt); `ledger.seconds` vẫn ghi để thống kê. Dùng thử = `trial_usd` ($0,66).
+- Gói = nạp có thưởng: khách trả `packs.price_usd`, ví nhận `packs.credit_usd` (vd $6,49 → $7,92). Quản trị nạp hộ theo
+  gói (`POST /admin/api/users/:id/topup {pack_id}` = đơn `method='admin'` đã trả, tính doanh thu); tặng/trừ $ tự do ở
+  `/grant {usd}` (không tính doanh thu).
+- Mỗi lần dịch MỘT dòng sổ (`billing.charge` cộng dồn vào dòng `usage` cùng `ref` = session_id); lịch sử trả về app và
+  /admin gộp theo ngày (`ledgerSummary`). Lúc nâng cấp: phút cũ quy ra tiền theo đơn giá, các dòng cũ cùng phiên được gộp.
+- API vẫn trả `balance_seconds` (= số dư / đơn giá) cho app cũ, thêm `balance_usd`, `price_per_min`.
+
+### Thanh toán tự động (09/12/2026, `server/src/pay.mjs`)
+- **Chuyển khoản tự xác nhận (SePay):** SePay theo dõi tài khoản nhận tiền và gọi `POST /v1/pay/sepay`
+  (header `Authorization: Apikey <SEPAY_API_KEY>`). Nội dung có mã đơn `XP……` và đủ số VND thì đơn thành đã trả, ví
+  được nạp. Thiếu tiền/không có mã/tiền ra: ghi bảng `payments` (status underpaid/no_order/…) để quản trị xử lý tay.
+  App hỏi `/v1/billing` mỗi 4 s khi đang mở màn chuyển khoản và báo ngay khi tiền về (`transfer_auto`).
+- **Google Play Billing:** gói = sản phẩm một lần tiêu hao trên Play Console, mã = `packs.play_product_id` (trống = mã
+  gói). App (`account/PlayStore.kt`, billing-ktx 8) mua với `obfuscatedAccountId = account_tag` (`u<id>`), gửi
+  purchase token tới `POST /v1/billing/play`; máy chủ hỏi Android Publisher API bằng service account (`PLAY_SA_PATH`,
+  quyền xem tài chính/quản lý đơn hàng), nạp ví một lần (bảng `payments`), rồi consume. Giao dịch chưa tới máy chủ được
+  gửi lại khi mở màn Ví (`recover`). Doanh thu thực nhận của đơn qua chợ trừ phí chợ `price_f`.
+- App cài từ Google Play thì ẩn nút chuyển khoản (chính sách Play về hàng số). Chưa cấu hình thì nút tương ứng ẩn.
+- Chưa làm: App Store (StoreKit 2) và màn Ví trên iPhone; nạp tiền trên trang web.

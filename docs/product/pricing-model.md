@@ -1,5 +1,8 @@
 # expanda: mô hình định giá
 
+> 09/12/2026: hệ thống tính bằng USD (giá mỗi phút = (x + h) × K, không nhân tỷ giá T); các bảng VND bên dưới là
+> bản phân tích ban đầu, quy ra USD theo T = 26.000. Xem docs/architecture/token-server.md mục 8.
+
 Phiên bản 0.1 (06/12/2026). Mô hình tham số: đưa chi phí gốc và biên mong muốn vào là ra bảng giá. Đây mới là mô hình; chưa chốt giá.
 Tài liệu liên quan: [mô hình kinh doanh](business-model.md).
 

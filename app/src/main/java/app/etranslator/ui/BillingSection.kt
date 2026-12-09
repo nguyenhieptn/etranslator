@@ -1,5 +1,14 @@
 package app.etranslator.ui
 
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.delay
+import app.etranslator.account.PlayStore
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.Button
+import androidx.compose.foundation.border
+import android.content.ContextWrapper
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -51,8 +60,13 @@ import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
-/** Cài đặt > Gói phút: số dư, mua gói bằng chuyển khoản (VietQR), đơn gần đây, lịch sử phút. */
+/**
+ * Cài đặt > Ví & nạp tiền: số dư, nạp gói bằng Google Play hoặc chuyển khoản (VietQR), đơn gần đây, lịch sử ví.
+ * Google Play: chỉ hiện khi máy chủ kiểm được giao dịch và gói đã có trên Play Console. Chuyển khoản: ẩn khi app cài
+ * từ Google Play (chính sách Play không cho bán hàng số bằng cách khác trong app).
+ */
 @Composable
 fun BillingSection(account: Account) {
     val context = LocalContext.current
@@ -70,11 +84,35 @@ fun BillingSection(account: Account) {
     }
     LaunchedEffect(Unit) { load() }
 
+    val play = remember { PlayStore(context.applicationContext, account) }
+    DisposableEffect(Unit) { onDispose { play.close() } }
+    val prices by play.prices.collectAsState()
+    val playEvent by play.event.collectAsState()
+    var message by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(billing?.playEnabled) {
+        val b = billing ?: return@LaunchedEffect
+        if (b.playEnabled) { play.load(b.packs.map { it.playProductId }); play.recover() }
+    }
+    LaunchedEffect(playEvent) {
+        val e = playEvent ?: return@LaunchedEffect
+        message = when (e) {
+            is PlayStore.Event.Credited -> context.getString(R.string.bill_play_ok, fineUsd(e.balanceUsd ?: 0.0)).also { load() }
+            PlayStore.Event.Pending -> context.getString(R.string.bill_play_pending)
+            PlayStore.Event.Cancelled -> null
+            is PlayStore.Event.Failed -> context.getString(R.string.bill_play_failed, e.message)
+        }
+        play.consumeEvent()
+    }
+
     BillingContent(
         billing = billing,
         busy = busy,
         error = error,
+        message = message,
+        playPrices = if (billing?.playEnabled == true) prices else emptyMap(),
+        transferAllowed = !play.installedFromPlay,
         onRefresh = ::load,
+        onPlay = { p -> context.findActivity()?.let { play.buy(it, p.playProductId, billing?.accountTag) } },
         onBuy = { p ->
             busy = true
             scope.launch {
@@ -83,43 +121,91 @@ fun BillingSection(account: Account) {
         },
     )
     transfer?.let { t ->
-        TransferDialog(t, loadQr = { account.qrImage(t.qrUrl) }, onDone = { transfer = null; load() })
+        TransferDialog(
+            t, loadQr = { account.qrImage(t.qrUrl) },
+            // Chuyển khoản tự xác nhận: hỏi máy chủ mỗi 4 s xem đơn đã trả chưa.
+            waitPaid = if (billing?.transferAuto == true) ({
+                var paid = false
+                while (!paid) {
+                    delay(4_000)
+                    paid = runCatching { account.billing() }.getOrNull()?.orders?.any { it.code == t.code && it.status == "paid" } == true
+                }
+            }) else null,
+            onDone = { transfer = null; load() },
+        )
     }
 }
 
 @Composable
-fun BillingContent(billing: Billing?, busy: Boolean, error: String?, onRefresh: () -> Unit, onBuy: (Pack) -> Unit) {
+fun BillingContent(
+    billing: Billing?,
+    busy: Boolean,
+    error: String?,
+    onRefresh: () -> Unit,
+    onBuy: (Pack) -> Unit,
+    message: String? = null,
+    playPrices: Map<String, String> = emptyMap(),
+    transferAllowed: Boolean = true,
+    onPlay: (Pack) -> Unit = {},
+) {
     SectionCard(stringResource(R.string.set_billing)) {
         if (billing == null) {
             Text(stringResource(R.string.bill_loading), style = MaterialTheme.typography.bodyMedium)
         } else {
             Text(
-                stringResource(R.string.bill_balance, minutes(billing.balanceSeconds)),
+                stringResource(R.string.bill_wallet, fineUsd(billing.balanceUsd)),
                 style = MaterialTheme.typography.headlineSmall,
-                color = if (billing.balanceSeconds <= 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                color = if (billing.balanceUsd <= 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
-            Hint(stringResource(R.string.bill_note, billing.trialMinutes))
+            if (billing.pricePerMin > 0) {
+                Text(
+                    stringResource(R.string.bill_wallet_min, minutes(billing.balanceUsd.coerceAtLeast(0.0) / billing.pricePerMin * 60)),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Hint(stringResource(R.string.bill_note, fineUsd(billing.pricePerMin), usd(billing.trialUsd)))
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
         if (billing != null) {
             HorizontalDivider()
             Text(stringResource(R.string.bill_buy), style = MaterialTheme.typography.titleSmall)
-            if (!billing.transferEnabled) Hint(stringResource(R.string.aerr_payment_not_configured))
+            val transfer = billing.transferEnabled && transferAllowed
+            if (!transfer && playPrices.isEmpty()) Hint(stringResource(R.string.aerr_payment_not_configured))
             billing.packs.forEach { p ->
-                OutlinedButton(
-                    onClick = { onBuy(p) },
-                    enabled = billing.transferEnabled && !busy,
-                    modifier = Modifier.fillMaxWidth(),
+                val playPrice = playPrices[p.playProductId]
+                Column(
+                    Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.bill_pack, p.minutes), fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "  " + stringResource(R.string.bill_per_hour, vnd(p.priceVnd * 60 / p.minutes)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(vnd(p.priceVnd))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.bill_pack, usd(p.priceUsd)), fontWeight = FontWeight.SemiBold)
+                            Text(
+                                stringResource(R.string.bill_per_hour, usd(p.creditUsd), NumberFormat.getIntegerInstance().format(p.minutes)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val bonus = if (p.priceUsd > 0) ((p.creditUsd / p.priceUsd - 1) * 100).roundToInt() else 0
+                        if (bonus > 0) Text(stringResource(R.string.bill_bonus, bonus), fontWeight = FontWeight.SemiBold)
+                    }
+                    if (playPrice != null || transfer) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            if (playPrice != null) {
+                                Button(onClick = { onPlay(p) }, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("Google Play", maxLines = 1)
+                                        Text(playPrice, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                }
+                            }
+                            if (transfer) {
+                                OutlinedButton(onClick = { onBuy(p) }, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
+                                    Text(stringResource(R.string.bill_pay_transfer), maxLines = 1)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -133,7 +219,7 @@ fun BillingContent(billing: Billing?, busy: Boolean, error: String?, onRefresh: 
                         else -> R.string.bill_status_pending
                     }
                     Text(
-                        stringResource(R.string.bill_order_line, o.code, o.minutes, vnd(o.amountVnd)) + " — " + stringResource(status),
+                        stringResource(R.string.bill_order_line, o.code, usd(o.amountUsd), usd(o.creditUsd)) + " — " + stringResource(status),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -142,16 +228,22 @@ fun BillingContent(billing: Billing?, busy: Boolean, error: String?, onRefresh: 
                 HorizontalDivider()
                 Text(stringResource(R.string.bill_history), style = MaterialTheme.typography.titleSmall)
                 val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
-                billing.ledger.take(10).forEach { l ->
+                val dayFmt = remember { DateFormat.getDateInstance(DateFormat.SHORT) }
+                // Nạp/tặng từng dòng; dịch gộp mỗi ngày một dòng (máy chủ đã gộp).
+                billing.ledger.take(15).forEach { l ->
                     Row(Modifier.fillMaxWidth()) {
                         Text(
-                            fmt.format(Date(l.at * 1000)) + "  " + stringResource(kindLabel(l.kind)),
+                            if (l.kind == "usage") {
+                                dayFmt.format(Date(l.at * 1000)) + "  " + stringResource(R.string.bill_usage_day, l.count, minutes(-l.seconds))
+                            } else {
+                                fmt.format(Date(l.at * 1000)) + "  " + stringResource(kindLabel(l.kind))
+                            },
                             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
                         )
                         Text(
-                            (if (l.seconds > 0) "+" else "−") + minutes(kotlin.math.abs(l.seconds)),
+                            (if (l.creditUsd > 0) "+" else "−") + fineUsd(kotlin.math.abs(l.creditUsd)),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (l.seconds > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (l.creditUsd > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -162,7 +254,17 @@ fun BillingContent(billing: Billing?, busy: Boolean, error: String?, onRefresh: 
 }
 
 @Composable
-private fun TransferDialog(t: Transfer, loadQr: suspend () -> ByteArray?, onDone: () -> Unit) {
+private fun TransferDialog(t: Transfer, loadQr: suspend () -> ByteArray?, waitPaid: (suspend () -> Unit)?, onDone: () -> Unit) {
+    var paid by remember { mutableStateOf(false) }
+    if (waitPaid != null) LaunchedEffect(t.code) { waitPaid(); paid = true }
+    if (paid) {
+        AlertDialog(
+            onDismissRequest = onDone,
+            title = { Text(stringResource(R.string.bill_transfer_paid, usd(t.creditUsd))) },
+            confirmButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.bill_close)) } },
+        )
+        return
+    }
     val context = LocalContext.current
     var qr by remember { mutableStateOf<ImageBitmap?>(null) }
     var qrFailed by remember { mutableStateOf(false) }
@@ -173,7 +275,7 @@ private fun TransferDialog(t: Transfer, loadQr: suspend () -> ByteArray?, onDone
     }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text(stringResource(R.string.bill_transfer_title, t.minutes)) },
+        title = { Text(stringResource(R.string.bill_transfer_title, usd(t.creditUsd))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.bill_transfer_text), style = MaterialTheme.typography.bodyMedium)
@@ -192,7 +294,17 @@ private fun TransferDialog(t: Transfer, loadQr: suspend () -> ByteArray?, onDone
                 Field(stringResource(R.string.bill_account), t.bankAccount) { copy(context, t.bankAccount) }
                 Field(stringResource(R.string.bill_holder), t.bankHolder, onCopy = null)
                 Field(stringResource(R.string.bill_amount), vnd(t.amountVnd)) { copy(context, t.amountVnd.toString()) }
+                Text(
+                    stringResource(R.string.bill_amount_usd, usd(t.amountUsd), NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(t.usdVnd.toLong())),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Field(stringResource(R.string.bill_content), t.code, strong = true) { copy(context, t.code) }
+                if (waitPaid != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.bill_transfer_waiting), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.bill_done)) } },
@@ -210,6 +322,12 @@ private fun Field(label: String, value: String, strong: Boolean = false, onCopy:
         }
         if (onCopy != null) TextButton(onClick = onCopy) { Text(stringResource(R.string.bill_copy)) }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private fun copy(context: Context, text: String) {
@@ -233,4 +351,15 @@ private fun minutes(seconds: Double): String {
     return if (kotlin.math.abs(m) < 10) String.format(Locale.getDefault(), "%.1f", m) else NumberFormat.getIntegerInstance().format(m.toLong())
 }
 
+/** Tiền của hệ thống: USD, luôn 2 chữ số thập phân ($6.49). */
+private fun usd(v: Double): String = "$" + String.format(Locale.US, "%,.2f", v)
+
+/** Số tiền nhỏ (số dư, đơn giá, mỗi ngày dịch): tới 4 chữ số thập phân (6 nếu dưới $0,01), bỏ số 0 thừa, tối thiểu 2. */
+fun fineUsd(v: Double): String {
+    val a = kotlin.math.abs(v)
+    val f = java.text.DecimalFormat(if (a > 0 && a < 0.01) "#,##0.00####" else "#,##0.00##", java.text.DecimalFormatSymbols(Locale.US))
+    return (if (v < 0) "−$" else "$") + f.format(a)
+}
+
+/** Số VND phải chuyển khoản. */
 private fun vnd(v: Long): String = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(v) + " đ"

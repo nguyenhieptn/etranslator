@@ -15,3 +15,6 @@ captures/
 # App thử iOS: project Xcode sinh bởi XcodeGen (ios-probe/run.sh)
 ios-probe/*.xcodeproj/
 xcuserdata/
+
+# App iPhone: project Xcode sinh bởi XcodeGen (ios/run.sh)
+ios/*.xcodeproj/

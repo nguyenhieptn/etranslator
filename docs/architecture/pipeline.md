@@ -1,4 +1,4 @@
-# EXPanda: kiến trúc xử lý tiếng nói
+# expanda: kiến trúc xử lý tiếng nói
 
 Phiên bản 0.2 (06/12/2026). Chuỗi bốn bước và ba quy tắc ở mục 11 do chủ dự án chốt; phần chi tiết còn lại là đề xuất. Chưa lập trình gì ngoài các mục ghi "đã có".
 Tài liệu liên quan: [danh mục mô hình trên máy](on-device-models.md), [relay](relay.md), [đặc tả UI/UX](../ux/ux-spec.md).

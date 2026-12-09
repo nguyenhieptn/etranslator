@@ -1,4 +1,4 @@
-# EXPanda: mô hình định giá
+# expanda: mô hình định giá
 
 Phiên bản 0.1 (06/12/2026). Mô hình tham số: đưa chi phí gốc và biên mong muốn vào là ra bảng giá. Đây mới là mô hình; chưa chốt giá.
 Tài liệu liên quan: [mô hình kinh doanh](business-model.md).

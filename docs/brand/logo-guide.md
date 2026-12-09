@@ -1,85 +1,92 @@
-# EXPanda: hướng dẫn tạo logo
+# expanda: hướng dẫn tạo logo
 
-Phiên bản 0.1 (06/12/2026). Đi kèm [tài liệu nhận diện thương hiệu](brand-identity.md).
+Phiên bản 0.2 (08/12/2026): thiết kế lại theo yêu cầu của chủ dự án; tên viết toàn chữ thường. Bản 0.1 (06/12/2026) dùng
+mảng mắt hình bong bóng thoại; bỏ vì đuôi chĩa xuống làm gấu trông như đang khóc và ở cỡ nhỏ thành vết lem.
+Đi kèm [tài liệu nhận diện thương hiệu](brand-identity.md).
 
-Các file trong `assets/` là bản dựng tham khảo, sinh bằng script:
+Mọi file trong `assets/` và icon Android sinh từ một nguồn thông số:
 
 ```
-python3 docs/brand/gen_logo.py docs/brand/assets
+python3 docs/brand/gen_logo.py docs/brand/assets      # SVG trong assets/
+python3 tools/gen_brand_assets.py app/src/main/res     # vector drawable của app
 ```
 
-Muốn thử tỉ lệ khác thì sửa các thông số ở đầu `gen_logo.py` rồi chạy lại. Logo chính thức phải được vẽ lại và kiểm tra theo mục 8.
+Muốn chỉnh thì sửa thông số ở đầu `gen_logo.py` rồi chạy lại cả hai lệnh.
 
 ## 1. Ý tưởng
 
-**Hai mảng mắt của gấu trúc là hai bong bóng thoại.** Hai người, hai thứ tiếng, một khuôn mặt.
+**Mặt gấu trúc chính là một bong bóng thoại:** gấu trúc đang nói, tức là phiên dịch viên nằm trong tai bạn.
 
-- Năm khối đen trên nền trắng: hai tai, hai mảng mắt, một mũi.
-- Khuôn mặt không có viền. Khoảng trắng chính là mặt gấu.
-- Đuôi của hai bong bóng chĩa xuống và ra ngoài, về phía hai người đang nói. Hình dáng đó cũng trùng với mảng mắt xệ đặc trưng của gấu trúc.
-- Không có chi tiết trang trí: không tròng mắt, không miệng, không lông.
+- Viền đen tròn của khuôn mặt có một đuôi ở dưới bên trái, như bong bóng thoại của người nói.
+- Hai tai tròn nhô lên trên viền, nên dù thu nhỏ vẫn nhận ra gấu trúc.
+- Hai mảng mắt là elip nghiêng, đầu trên ngả vào trong (dáng mắt gấu trúc thật); chấm sáng trong mắt làm mặt có hồn,
+  không bị đọc thành đầu lâu.
+- Mũi tam giác ngược bo tròn. Không có miệng, lông, thân.
 
 ## 2. Dựng biểu tượng
 
 ![Lưới dựng biểu tượng](assets/expanda-construction.svg)
 
-Lưới 96 × 96 đơn vị, trục đối xứng dọc tại x = 48.
+Lưới 96 × 96 đơn vị, trục đối xứng dọc tại x = 48 (trừ đuôi bong bóng).
 
 | Phần | Hình | Thông số |
 |---|---|---|
-| Tai | Hình tròn | Tâm (21, 24) và (75, 24); bán kính 13 |
-| Mảng mắt | Elip | Tâm (32, 55) và (64, 55); bán trục 11,5 × 13,5; nghiêng 30°, đầu trên ngả vào trong |
-| Đuôi bong bóng | Tam giác bo góc | Nhô 5,8 khỏi mép elip theo hướng xuống và ra ngoài (132° tính từ trục ngang); chân đuôi trải từ 104° đến 154° |
-| Mũi | Tam giác ngược bo góc | Tâm (48, 76); rộng khoảng 12, cao khoảng 9 |
+| Mặt | Vòng tròn | Tâm (48, 54); bán kính đường tâm 33; viền dày 7 |
+| Đuôi bong bóng | Tam giác bo mũi, đặc | Chân đuôi trải từ 114° đến 150° (chiều kim đồng hồ từ trục ngang); mũi theo hướng 134°, nhô 13 khỏi mép ngoài viền |
+| Tai | Hình tròn | Tâm (21,5; 21,5) và (74,5; 21,5); bán kính 12; không lấn vào lòng mặt |
+| Mảng mắt | Elip | Tâm (35, 52) và (61, 52); bán trục 8,6 × 11,6; nghiêng 32° |
+| Chấm sáng | Hình tròn khoét trong mắt | Bán kính 2,6; lệch 2,2 vào trong và 3,2 lên trên so với tâm mắt |
+| Mũi | Tam giác ngược bo tròn | Tâm (48, 69); rộng khoảng 15, cao khoảng 10 |
 
 Quy tắc giữ khi chỉnh sửa:
 
-- Mọi đường cong là cung tròn hoặc elip. Mọi góc nhọn đều bo.
-- Hai nửa trái phải đối xứng tuyệt đối.
-- Khe trắng giữa các khối không hẹp hơn 4 đơn vị, để hình không dính nhau khi thu nhỏ.
-- Tai to hơn mảng mắt một chút và nằm xa nhau hơn mảng mắt, để hình đọc ra gấu trúc chứ không phải chuột.
+- Biểu tượng chỉ là hình tô **một màu**: lòng mặt và chấm sáng là lỗ khoét (fill-rule evenodd), không phải hình trắng
+  đặt chồng. Nhờ vậy dạng đơn sắc (icon thông báo, icon theo chủ đề) dùng nguyên hình.
+- Mọi đường cong là cung tròn hoặc elip. Mũi đuôi và mũi gấu đều bo.
+- Khe trắng giữa các khối không hẹp hơn 4 đơn vị. Tai không lấn vào lòng mặt (script tự kiểm tra).
 
-## 3. Dựng chữ EXPanda
+## 3. Dựng chữ expanda
 
-Chữ được vẽ bằng nét đều, không gõ từ phông có sẵn.
+Chữ thường, vẽ bằng nét đều, không gõ từ phông có sẵn.
 
-| Thông số | Giá trị | Tỉ lệ so với chiều cao chữ hoa |
-|---|---|---|
-| Chiều cao chữ hoa (E, X, P) và nét sổ của chữ d | 40 | 100% |
-| Chiều cao chữ thường (a, n) | 28 | 70% |
-| Độ dày nét | 7 | 17,5% |
-| Đường kính ngoài của vòng tròn chữ a, d | 28 | 70% |
-| Khoảng cách giữa các chữ | 6,5 | 16% |
-| Bề rộng cả chữ | 227 | 5,7 lần |
+| Thông số | Giá trị |
+|---|---|
+| Chiều cao chữ thường (x-height) | 28 |
+| Nét lên (chữ d) / nét xuống (chữ p) | 40 tính từ đỉnh khung / 12 dưới đường chân chữ |
+| Khung chữ | cao 52; đường chân chữ ở y = 40 |
+| Độ dày nét | 7 |
+| Bán kính đường tâm của mọi vòng chữ (e, p, a, n, d) | 10,5 |
+| Khoảng cách giữa các chữ | 6 |
 
-- Chữ a là dạng một tầng: một vòng tròn trọn vẹn và một nét sổ bên phải. Chữ d là chữ a với nét sổ cao bằng chữ hoa.
-- Vòng tròn của a, d và vòm của n cùng bán kính, lặp lại hình tròn của tai gấu.
-- Đầu nét cắt phẳng. Chữ X bị cắt phẳng ở đỉnh và chân theo chiều cao chữ hoa.
-- Ba chữ E, X, P đứng thành một cụm chữ hoa; không đổi màu, không tách riêng chữ P với phần sau.
+- Mọi vòng chữ cùng một bán kính, lặp lại hình tròn của mặt gấu.
+- Chữ e: thanh ngang qua tâm, miệng mở ở dưới bên phải (tới góc 38°).
+- Chữ a là dạng một tầng: vòng tròn và nét sổ bên phải; d là a có nét sổ cao tới đỉnh khung; p có thân trái kéo xuống dưới dòng.
+- Đầu nét cắt phẳng. Chữ x bị cắt phẳng ở đỉnh và chân theo chiều cao chữ thường.
+- Tâm vùng chữ thường (y = 26) trùng tâm khung chữ, nên canh giữa khung chữ theo chiều dọc là canh giữa phần chữ thường.
 
 ## 4. Các phiên bản
 
 | Phiên bản | Cấu tạo | Dùng khi |
 |---|---|---|
-| Logo ngang | Biểu tượng bên trái, chữ bên phải. Biểu tượng cao 1,6 lần chữ hoa; khe giữa hai phần bằng 0,35 lần chữ hoa; chữ canh giữa theo chiều dọc | Mặc định |
-| Biểu tượng | Năm khối đen | Chỗ hẹp, nền sáng |
-| Ô trắng | Biểu tượng nằm trong ô vuông trắng bo góc, chiếm 70% cạnh | Icon app; mọi nền tối hoặc nền ảnh |
-| Chữ | Chỉ chữ EXPanda | Chỗ quá nhỏ cho biểu tượng, dòng tiêu đề |
-| Đơn sắc | Năm khối cùng một màu trên nền bất kỳ | Chỉ ở nơi hệ thống bắt buộc: icon theo chủ đề của Android, icon thông báo |
+| Logo ngang | Biểu tượng bên trái, chữ bên phải. Biểu tượng cao 1,8 lần nét lên của chữ; khe bằng 0,19 lần biểu tượng; chữ canh giữa theo chiều dọc | Mặc định |
+| Biểu tượng | Hình một màu | Chỗ hẹp, nền sáng |
+| Ô trắng | Biểu tượng trong ô vuông trắng bo góc (bán kính 22% cạnh), chiếm 72% cạnh | Icon app; mọi nền tối hoặc nền ảnh |
+| Chữ | Chỉ chữ expanda | Chỗ quá nhỏ cho biểu tượng, dòng tiêu đề |
+| Đơn sắc | Hình một màu trên nền trong suốt | Chỉ ở nơi hệ thống bắt buộc: icon theo chủ đề của Android, icon thông báo |
 
-Trên nền tối không đảo biểu tượng thành khối trắng (mặt gấu sẽ thành âm bản). Hãy dùng dạng ô trắng, chữ EXPanda màu trắng đặt bên cạnh.
+Trên nền tối không đảo biểu tượng thành hình trắng (lòng mặt thành đen, mặt gấu thành âm bản). Dùng dạng ô trắng, chữ expanda màu trắng đặt bên cạnh.
 
 ## 5. Khoảng trống và kích thước tối thiểu
 
 - **Khoảng trống quanh logo:** ít nhất bằng đường kính một tai gấu ở mọi phía.
-- **Biểu tượng:** tối thiểu 20 px trên màn hình, 6 mm khi in. Ở 16 px (favicon) đuôi bong bóng không còn thấy rõ, chấp nhận được.
+- **Biểu tượng:** tối thiểu 20 px trên màn hình, 6 mm khi in. Ở 16 px chấm sáng trong mắt không còn thấy, chấp nhận được.
 - **Logo ngang:** tối thiểu rộng 96 px trên màn hình, 25 mm khi in.
 
 ## 6. Icon app và file cần xuất
 
 | Tài nguyên | Quy cách | Ghi chú |
 |---|---|---|
-| Android, lớp trước của icon thích ứng | Khung 108 × 108 dp | Đặt lưới 96 vào ô 60 dp ở chính giữa để nằm trọn vùng an toàn hình tròn 66 dp |
+| Android, lớp trước của icon thích ứng | Khung 108 × 108 dp | Lưới 96 thu 0,6 (57,6 dp) ở giữa, để mũi đuôi (cách tâm 32,4 dp) nằm trong vùng an toàn bán kính 33 dp |
 | Android, lớp nền | Trắng `#FFFFFF` | |
 | Android, lớp đơn sắc | Cùng hình với lớp trước | Cho icon theo chủ đề (Android 13 trở lên) |
 | Android, icon thông báo | 24 × 24 dp, trắng trên nền trong suốt | Dùng biểu tượng đơn sắc |
@@ -92,27 +99,26 @@ Quy cách của hai chợ thay đổi theo thời gian: kiểm tra lại tài li
 
 ## 7. Không được làm
 
-- Đổi màu logo, thêm chuyển màu, đổ bóng, viền.
-- Thêm tròng mắt, miệng, lông, thân, hay bất kỳ chi tiết nào cho gấu.
-- Vẽ viền khuôn mặt.
-- Kéo dãn, xoay, nghiêng, hay đổi khoảng cách giữa các khối.
-- Gõ lại chữ EXPanda bằng một phông khác.
-- Tách "EX" với "Panda" bằng màu, khoảng trắng hay kiểu chữ.
+- Đổi màu logo, thêm chuyển màu, đổ bóng.
+- Thêm miệng, lông, thân, hay chi tiết nào khác cho gấu.
+- Đổi đuôi bong bóng sang bên phải hay bỏ đuôi.
+- Kéo dãn, xoay, nghiêng, hay đổi khoảng cách giữa các phần.
+- Gõ lại chữ expanda bằng một phông khác, hay viết hoa bất kỳ chữ nào.
+- Tách "ex" với "panda" bằng màu, khoảng trắng hay kiểu chữ.
 - Đặt biểu tượng đen trực tiếp lên nền tối hoặc nền ảnh rối.
 - Dùng màu chức năng (Trúc, Hổ phách, Đỏ) trong logo.
 
-## 8. Quy trình tạo logo chính thức
+## 8. Quy trình chốt logo
 
-1. **Khám phá:** dùng bản dựng trong `assets/` và các prompt ở mục 9 để xem nhiều phương án. Chọn tối đa ba phương án.
-2. **Vẽ lại bằng vector:** dựng trên lưới 96 theo mục 2 và 3. Ảnh do AI sinh chỉ để tham khảo ý, không dùng trực tiếp làm logo.
-3. **Thử thu nhỏ:** xem ở 16, 24, 48, 96 px và trong khung icon của cả hai hệ điều hành, trên nền sáng và nền tối.
-4. **Thử lẫn với app khác:** đặt icon cạnh các app dịch và app có hình gấu trúc trên chợ, xem có nhận ra ngay không.
-5. **Tra cứu:** kiểm tra hình và tên với đại diện sở hữu trí tuệ trước khi công bố.
-6. **Xuất file** theo mục 6 và cập nhật lại thư mục `assets/`.
+1. **Xem trên máy thật:** icon app trên màn hình chính S25 (dạng tròn, vuông bo góc, icon theo chủ đề), icon thông báo, logo trên thanh đầu app ở giao diện sáng và tối.
+2. **Thử thu nhỏ:** xem ở 16, 24, 48, 96 px (đã có trong `assets/expanda-overview.svg`).
+3. **Thử lẫn với app khác:** đặt icon cạnh các app dịch và app có hình gấu trúc trên chợ, xem có nhận ra ngay không.
+4. **Tra cứu:** kiểm tra hình và tên với đại diện sở hữu trí tuệ trước khi công bố.
+5. **Xuất file** theo mục 6.
 
 ## 9. Prompt Qwen-Image để khám phá phương án
 
-Dùng kích thước 1328 × 1328 cho hai prompt đầu, 1664 × 928 cho prompt thứ ba. Negative prompt để một dấu cách. Có thể nối hậu tố chính thức `，超清，4K，电影级构图` vào cuối. Ảnh sinh ra không chứa chữ; chữ EXPanda luôn được vẽ riêng.
+Dùng kích thước 1328 × 1328 cho hai prompt đầu, 1664 × 928 cho prompt thứ ba. Negative prompt để một dấu cách. Có thể nối hậu tố chính thức `，超清，4K，电影级构图` vào cuối. Ảnh sinh ra không chứa chữ; chữ expanda luôn được vẽ riêng. Các prompt dưới đây viết cho thiết kế 0.1 (mảng mắt là bong bóng thoại), chỉ còn giá trị tham khảo.
 
 **Phương án A: biểu tượng phẳng**
 
@@ -141,8 +147,8 @@ Nghĩa: tranh phẳng đen trắng khổ ngang; bên phải là gấu trúc tố
 ## 10. Danh sách kiểm tra trước khi chốt
 
 - [ ] Nhận ra gấu trúc ở 24 px.
-- [ ] Nhìn kỹ thì thấy hai bong bóng thoại.
-- [ ] Đọc được chữ EXPanda ở bề rộng 96 px.
+- [ ] Nhìn ra mặt gấu là một bong bóng thoại.
+- [ ] Đọc được chữ expanda ở bề rộng 96 px.
 - [ ] Chỉ có đen và trắng.
 - [ ] Hiển thị đúng trong khung icon tròn, vuông bo góc và dạng đơn sắc của Android.
 - [ ] Hiển thị đúng trên nền tối bằng dạng ô trắng.

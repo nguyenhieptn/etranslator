@@ -1,8 +1,8 @@
-# Tài liệu dự án EXPanda
+# Tài liệu dự án expanda
 
 Cập nhật: 06/12/2026.
 
-Thư mục này chứa toàn bộ phân tích và thiết kế trước khi lập trình cho việc đưa app (tên cũ trong mã nguồn: eTranslator) lên Google Play và App Store dưới tên EXPanda. **Tất cả là kế hoạch và đề xuất; chưa có phần nào được lập trình**, trừ những mục các tài liệu ghi rõ "đã có".
+Thư mục này chứa toàn bộ phân tích và thiết kế trước khi lập trình cho việc đưa app (tên cũ trong mã nguồn: eTranslator) lên Google Play và App Store dưới tên expanda. **Tất cả là kế hoạch và đề xuất; chưa có phần nào được lập trình**, trừ những mục các tài liệu ghi rõ "đã có".
 
 ## 1. Bản đồ tài liệu
 
@@ -12,6 +12,7 @@ Thư mục này chứa toàn bộ phân tích và thiết kế trước khi lậ
 | | [architecture/pipeline-review.md](architecture/pipeline-review.md) | Phản biện pipeline: ba lỗ hổng, mười một ý tưởng mới, đề xuất sửa |
 | | [architecture/on-device-models.md](architecture/on-device-models.md) | Danh mục mô hình chạy trên điện thoại: giọng đọc, người nói, ngôn ngữ, nhận dạng, dịch; chi phí tiết kiệm được |
 | | [architecture/relay.md](architecture/relay.md) | Relay ở Singapore, đường truyền từ Trung Quốc, hạn mức của Alibaba |
+| | [architecture/token-server.md](architecture/token-server.md) | Máy chủ cấp key tạm: API, phần app, khác gì relay |
 | **Sản phẩm** | [product/store-release.md](product/store-release.md) | Kế hoạch lên hai chợ: hiện trạng, tuân thủ, tài khoản, iOS, thứ tự làm |
 | | [product/business-model.md](product/business-model.md) | Chi phí gốc, thị trường, đề xuất cách bán |
 | | [product/pricing-model.md](product/pricing-model.md) | Công thức và tham số định giá, bảng giá mẫu |
@@ -29,12 +30,12 @@ Thư mục này chứa toàn bộ phân tích và thiết kế trước khi lậ
 
 ## 3. Quyết định đã chốt
 
-Tất cả chốt ngày 06/12/2026.
+Chốt ngày 06/12/2026, trừ dòng có ghi ngày khác.
 
 | # | Quyết định | Tài liệu |
 |---|---|---|
 | 1 | Làm kế hoạch và phân tích kỹ trước; chưa lập trình cho tới khi chủ dự án nói bắt đầu | |
-| 2 | Tên dự án là EXPanda; nhận diện dùng hai màu đen trắng của gấu trúc | [naming](brand/naming.md), [brand-identity](brand/brand-identity.md) |
+| 2 | Tên dự án là expanda (08/12/2026: viết toàn chữ thường); nhận diện dùng hai màu đen trắng của gấu trúc | [naming](brand/naming.md), [brand-identity](brand/brand-identity.md) |
 | 3 | Chủ app trả tiền API; người dùng mua phút; ghi nhận mức dùng theo từng người | [business-model](product/business-model.md) |
 | 4 | Một relay duy nhất ở Alibaba Cloud Singapore cho mọi người dùng, kể cả ở Trung Quốc | [relay](architecture/relay.md) |
 | 5 | Đăng nhập bằng email kèm mã xác nhận | [relay](architecture/relay.md) |
@@ -51,6 +52,9 @@ Tất cả chốt ngày 06/12/2026.
 | 16 | Câu xử lý tại máy không trừ phút của người dùng | [pipeline](architecture/pipeline.md) mục 11 |
 | 17 | Bộ nhớ dịch cá nhân mặc định tắt | [pipeline](architecture/pipeline.md) mục 11 |
 | 18 | Số và giá tiền luôn gửi lên đám mây, không xử lý tại máy | [pipeline](architecture/pipeline.md) mục 11 |
+| 19 | (08/12/2026) Máy chủ cấp key tạm `st-` cho app; app nối thẳng Qwen. Thay cho relay ở bước hiện tại | [token-server](architecture/token-server.md) |
+| 20 | (08/12/2026) Tài khoản bằng tên đăng nhập + email + mật khẩu (email xác minh bằng mã); thay cho đăng nhập chỉ bằng mã (quyết định 5). Đăng nhập Google để sau | [token-server](architecture/token-server.md) mục 7 |
+| 21 | (08/12/2026) Tính tiền theo giây âm thanh thực gửi; dùng thử 10 phút mỗi email; bản đầu thanh toán bằng chuyển khoản + VietQR, quản trị xác nhận ở `/admin` | [token-server](architecture/token-server.md) mục 8 |
 
 ## 4. Câu hỏi đang chờ chủ dự án
 
@@ -72,7 +76,7 @@ Tất cả chốt ngày 06/12/2026.
 
 - **Mười hai phép đo kỹ thuật** T1–T12: [on-device-models](architecture/on-device-models.md) mục 7, [pipeline](architecture/pipeline.md) mục 10 và [pipeline-review](architecture/pipeline-review.md) mục 5. Chưa phép đo nào được chạy.
 - **Chi phí thật mỗi phút** từ nhật ký dùng thật: [pricing-model](product/pricing-model.md).
-- **Tra cứu nhãn hiệu chính thức** cho EXPanda: [naming](brand/naming.md).
+- **Tra cứu nhãn hiệu chính thức** cho expanda: [naming](brand/naming.md).
 - **Đường truyền thực tế** từ trong Trung Quốc tới Singapore: [relay](architecture/relay.md).
 
 ## 6. Cách sắp xếp nội dung mới

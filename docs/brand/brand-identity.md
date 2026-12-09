@@ -1,39 +1,39 @@
-# EXPanda: nhận diện thương hiệu
+# expanda: nhận diện thương hiệu
 
 Phiên bản 0.1 (06/12/2026), bản đề xuất để chốt. Tài liệu đi kèm: [hướng dẫn tạo logo](logo-guide.md), [tra cứu tên](naming.md), [đặc tả UI/UX](../ux/ux-spec.md). Mục lục chung: [README](../README.md).
 
-![Tổng quan logo EXPanda](assets/expanda-overview.svg)
+![Tổng quan logo expanda](assets/expanda-overview.svg)
 
 ## Trạng thái
 
-- Tên **EXPanda** do chủ dự án chọn ngày 06/12/2026. Tên **chưa** được tra cứu ở cơ sở dữ liệu nhãn hiệu chính thức (WIPO, Cục Sở hữu trí tuệ Việt Nam, Trung Quốc) và chưa nộp đơn.
-- Các hình logo trong `assets/` là **bản dựng tham khảo**, sinh bằng `gen_logo.py`, chưa phải logo chính thức.
+- Tên **expanda** do chủ dự án chọn ngày 06/12/2026; cách viết đổi sang toàn chữ thường ngày 08/12/2026. Tên **chưa** được tra cứu ở cơ sở dữ liệu nhãn hiệu chính thức (WIPO, Cục Sở hữu trí tuệ Việt Nam, Trung Quốc) và chưa nộp đơn.
+- Logo thiết kế lại ngày 08/12/2026 (mặt gấu trúc là bong bóng thoại, chữ thường). Các hình trong `assets/` sinh bằng `gen_logo.py`; chưa tra cứu hình.
 - Khẩu hiệu, bảng màu chức năng và phông chữ là đề xuất, chờ chốt.
-- Trong app (06/12/2026): tên hiển thị `app_name` đã là EXPanda và giao diện đã dùng bảng màu, logo tham khảo của tài liệu này. Mã gói (`applicationId`) vẫn là `app.etranslator`, chưa đổi.
+- Trong app (06/12/2026): tên hiển thị `app_name` đã là expanda và giao diện đã dùng bảng màu, logo tham khảo của tài liệu này. Mã gói (`applicationId`) vẫn là `app.etranslator`, chưa đổi.
 
 ## 1. Tên và cách viết
 
 | Quy tắc | Đúng | Sai |
 |---|---|---|
-| Viết hoa E, X, P; "anda" viết thường | EXPanda | Expanda, ExPanda, EXPANDA, expanda |
-| Luôn viết liền một chữ | EXPanda | EX Panda, Ex-Panda, EXP anda |
-| Không gọi tắt | EXPanda | Panda, EXP, "app Panda" |
-| Không dịch tên sang chữ Hán có 熊猫 | EXPanda | 熊猫翻译, EX熊猫 |
+| Toàn chữ thường, kể cả đầu câu và tiêu đề | expanda | Expanda, expanda, ExPanda, EXPANDA |
+| Luôn viết liền một chữ | expanda | ex panda, ex-panda, exp anda |
+| Không gọi tắt | expanda | panda, exp, "app panda" |
+| Không dịch tên sang chữ Hán có 熊猫 | expanda | 熊猫翻译, ex熊猫 |
 
 - **Cách đọc:** "ếch-pan-đa" (tiếng Anh: /ɪkˈspændə/).
-- **Cách hiểu:** tên gợi từ "expand" (mở rộng). Cụm chữ hoa là **EXP**, phần còn lại là **anda**. Gấu trúc là hình ảnh nhận diện, không phải một từ tách riêng trong tên.
-- **Khi buộc phải viết toàn chữ hoa** (ví dụ biểu mẫu pháp lý): EXPANDA.
+- **Cách hiểu:** tên gợi từ "expand" (mở rộng). Viết thường đều cả chữ để đọc thành một từ, không tách "panda" ra. Gấu trúc là hình ảnh nhận diện, không phải một từ tách riêng trong tên.
+- **Khi buộc phải viết hoa** (biểu mẫu pháp lý, nơi hệ thống tự viết hoa): EXPANDA. Ở mọi chỗ khác giữ chữ thường.
 - **Dòng mô tả đi kèm** (tên không tự nói ra công dụng):
 
 | Ngôn ngữ | Tên hiển thị trên chợ (tối đa 30 ký tự) |
 |---|---|
-| Tiếng Việt | EXPanda: Phiên dịch trực tiếp |
-| English | EXPanda: Live Interpreter |
-| 简体中文 | EXPanda：实时语音翻译 |
+| Tiếng Việt | expanda: Phiên dịch trực tiếp |
+| English | expanda: Live Interpreter |
+| 简体中文 | expanda：实时语音翻译 |
 
 ## 2. Ý tưởng thương hiệu
 
-**EXPanda là phiên dịch viên nằm trong tai bạn:** người kia nói, bạn nghe bằng tiếng mình; bạn nói, họ nghe bằng tiếng họ.
+**expanda là phiên dịch viên nằm trong tai bạn:** người kia nói, bạn nghe bằng tiếng mình; bạn nói, họ nghe bằng tiếng họ.
 
 - **Người dùng chính:** người Việt làm việc, buôn bán, du lịch với người Trung Quốc; doanh nghiệp có quản lý hoặc đối tác Trung Quốc; người Trung Quốc ở Việt Nam; người Việt và người nói tiếng Anh đang học tiếng Trung.
 - **Hai màu đen trắng** của gấu trúc mang ba nghĩa: hai ngôn ngữ, hai người đang nói chuyện, và sự rõ ràng (tương phản cao nhất).
@@ -56,11 +56,11 @@ Phiên bản 0.1 (06/12/2026), bản đề xuất để chốt. Tài liệu đi 
 
 ## 3. Logo
 
-Logo gồm **biểu tượng** (mặt gấu trúc từ năm khối đen: hai tai, hai mảng mắt hình bong bóng thoại, một mũi) và **chữ EXPanda**. Khuôn mặt không có viền: người nhìn tự hoàn thiện nó từ khoảng trắng.
+Logo gồm **biểu tượng** (mặt gấu trúc chính là một bong bóng thoại: viền đen có đuôi ở dưới bên trái, hai tai nhô trên viền, hai mảng mắt có chấm sáng, một mũi) và **chữ expanda** viết thường. Ý: gấu trúc đang nói, tức là phiên dịch viên.
 
 | Phiên bản | File tham khảo | Dùng khi |
 |---|---|---|
-| Biểu tượng | `assets/expanda-symbol.svg` | Chỗ hẹp, đã rõ đây là EXPanda |
+| Biểu tượng | `assets/expanda-symbol.svg` | Chỗ hẹp, đã rõ đây là expanda |
 | Chữ | `assets/expanda-wordmark.svg` | Đầu trang, văn bản, chỗ biểu tượng quá nhỏ |
 | Logo ngang | `assets/expanda-lockup-horizontal.svg` | Mặc định cho website, tài liệu, trang chợ |
 | Icon app | `assets/expanda-app-icon.svg` | Icon ứng dụng; cũng là dạng dùng trên nền tối |
@@ -167,15 +167,15 @@ Kiểm tra lại quy định hiện hành của từng chợ khi xuất file.
 
 ## 9. Ranh giới pháp lý
 
-- **Chữ "Panda":** PANDA đã được Panda Security đăng ký cho phần mềm, và 熊猫 PANDA là nhãn hiệu nổi tiếng của Panda Electronics tại Trung Quốc. Vì vậy không bao giờ dùng "Panda" đứng riêng, không tách "EX Panda", không đặt tên chữ Hán có 熊猫.
-- **Hình gấu trúc:** không vẽ gấu trúc toàn thân hay tả thực (tránh giống logo của WWF). Biểu tượng của EXPanda chỉ là khuôn mặt trừu tượng gồm năm khối.
+- **Chữ "Panda":** PANDA đã được Panda Security đăng ký cho phần mềm, và 熊猫 PANDA là nhãn hiệu nổi tiếng của Panda Electronics tại Trung Quốc. Vì vậy không bao giờ dùng "Panda" đứng riêng, không tách "ex panda", không đặt tên chữ Hán có 熊猫.
+- **Hình gấu trúc:** không vẽ gấu trúc toàn thân hay tả thực (tránh giống logo của WWF). Biểu tượng của expanda chỉ là khuôn mặt hình học trong một bong bóng thoại.
 - **Ký hiệu:** dùng ™ nếu cần; chỉ dùng ® sau khi có văn bằng.
 - **Việc cần làm trước khi công bố:** tra cứu tên và hình ở ba nơi nêu trên qua đại diện sở hữu trí tuệ, rồi nộp đơn tại Việt Nam cho nhóm 9 và 42.
 
 ## 10. Việc còn mở
 
-1. Chốt cách viết EXPanda và khẩu hiệu.
+1. Chốt khẩu hiệu (cách viết đã chốt: expanda, toàn chữ thường).
 2. Tra cứu nhãn hiệu chính thức; giữ tên miền.
-3. Chốt phương án biểu tượng, vẽ lại bản chính thức (xem quy trình trong logo-guide.md).
+3. Thử logo mới ở cỡ nhỏ trên máy thật và tra cứu hình (xem logo-guide.md mục 8, 10).
 4. Quyết định có tên chữ Hán hay chỉ dùng chữ Latin ở thị trường Trung Quốc.
 5. Đổi mã gói (`applicationId`) của app. Tên hiển thị và bảng màu đã áp dụng ngày 06/12/2026.

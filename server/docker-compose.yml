@@ -1,0 +1,14 @@
+# Chạy trên máy expsolution: docker compose up -d --build
+services:
+  expanda-token:
+    build: .
+    container_name: expanda-token
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8010:8080"   # chỉ nginx trong máy gọi tới
+    volumes:
+      - ./data:/data
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

@@ -58,12 +58,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.etranslator.data.LANGUAGES
 
+/** false khi thẻ nằm trong trang con của Cài đặt: thanh trên cùng đã có tên mục, không lặp lại tiêu đề thẻ. */
+internal val LocalShowSectionTitle = androidx.compose.runtime.compositionLocalOf { true }
+
 /** Một nhóm cài đặt: tiêu đề phía trên, nội dung trong thẻ trắng (Than ở giao diện tối) có viền mảnh, không đổ bóng. */
 @Composable
 internal fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
+        if (LocalShowSectionTitle.current) Text(
             title,
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(start = 4.dp, top = 12.dp).semantics { heading() },

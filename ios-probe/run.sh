@@ -66,10 +66,10 @@ echo "== Kotlin framework ($TASK)"
 echo "== Xcode project"
 (cd "$DIR" && xcodegen generate --quiet)
 echo "== xcodebuild ($SDK)"
-xcodebuild -project "$DIR/EXPandaProbe.xcodeproj" -scheme EXPandaProbe -configuration Debug -sdk "$SDK" \
+xcodebuild -project "$DIR/expandaProbe.xcodeproj" -scheme expandaProbe -configuration Debug -sdk "$SDK" \
   -destination "$DEST" -derivedDataPath "$DIR/build/xcode" -allowProvisioningUpdates \
   -allowProvisioningDeviceRegistration -quiet build
-APP="$DIR/build/xcode/Build/Products/Debug-$SDK/EXPandaProbe.app"
+APP="$DIR/build/xcode/Build/Products/Debug-$SDK/expandaProbe.app"
 
 if [ "$MODE" = sim ]; then
   SIM=$(xcrun simctl list devices available | grep -m1 -oE "iPhone[^(]*\(([0-9A-F-]{36})\)" | grep -oE "[0-9A-F-]{36}")

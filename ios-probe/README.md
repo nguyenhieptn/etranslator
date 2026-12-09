@@ -25,7 +25,7 @@ ios-probe/run.sh key    # chép API key đang có trong bộ nhớ tạm của M
 ```
 
 - Gradle build framework tĩnh `Probe` (`linkDebugFrameworkIosArm64` / `...IosSimulatorArm64`).
-- XcodeGen sinh `EXPandaProbe.xcodeproj` từ `project.yml`; file này không lưu trong git.
+- XcodeGen sinh `expandaProbe.xcodeproj` từ `project.yml`; file này không lưu trong git.
 - `xcodebuild -allowProvisioningUpdates` tự tạo chứng chỉ và profile bằng Personal Team.
 - `devicectl` cài và mở app.
 - Tài khoản miễn phí: app hết hạn sau 7 ngày, chạy lại `run.sh` để cài lại.
@@ -43,7 +43,7 @@ Mã nguồn nằm ở `src/iosMain/kotlin/app/etranslator/probe/`:
 
 ## Các bước thử (khoảng 20–30 phút, đeo Bose)
 
-1. Mở app EXPanda Probe.
+1. Mở app expanda Probe.
    - Nhập API key LiveTranslate (cùng key `sk-…` của engine LiveTranslate trên Android), một trong ba cách:
      - copy key trên iPhone rồi bấm **Dán key từ bộ nhớ tạm** (iOS hỏi "Cho phép dán");
      - copy key trên Mac (Cmd+C) rồi chạy `ios-probe/run.sh key`: key được chép vào app, app lưu vào Keychain

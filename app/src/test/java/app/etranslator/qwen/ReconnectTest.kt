@@ -1,6 +1,8 @@
 package app.etranslator.qwen
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ReconnectTest {
@@ -47,5 +49,16 @@ class ReconnectTest {
         backlog.add(byteArrayOf(2))
         now = 1_500 // khối 1 đã 1,5 s tuổi, khối 2 mới 0,9 s
         assertEquals(listOf(2), backlog.drain().map { it[0].toInt() })
+    }
+
+    @Test
+    fun routineClosesAreRecognizedButRateLimitIsNot() {
+        assertTrue(isRoutineClose("Your session was closed because no response was generated for 900 seconds."))
+        assertTrue(isRoutineClose("response_idle_timeout: Your session was closed"))
+        assertTrue(isRoutineClose("COMMON_ERROR: model repeat output happened"))
+        assertTrue(isRoutineClose("Response stream timeout (timeout_seconds=60, elapsed_ms=89358)"))
+        assertTrue(isRoutineClose("no semantic result after merged audio exceeded 30s"))
+        assertFalse(isRoutineClose("Requests rate limit exceeded, please try again later."))
+        assertFalse(isRoutineClose(""))
     }
 }

@@ -1,4 +1,4 @@
-# EXPanda: danh mục mô hình chạy trên máy (xử lý tại biên)
+# expanda: danh mục mô hình chạy trên máy (xử lý tại biên)
 
 Phiên bản 0.2 (06/12/2026). Bản phân tích để chốt hướng; chưa lập trình gì ngoài các mục ghi "đã có".
 Tài liệu liên quan: [kiến trúc bốn bước](pipeline.md), [relay](relay.md), [đặc tả UI/UX](../ux/ux-spec.md).
@@ -127,7 +127,7 @@ Dữ liệu tải về giảm mạnh là lợi ích riêng cho người dùng �
 | Kích thước | Tài liệu không nêu. Theo trí nhớ của tôi các mô hình này khoảng 25–40 MB; cần xác nhận |
 | Tiết kiệm | Toàn bộ 0,0257 USD cho mỗi phút lời nói của người ngoài cuộc |
 | Rủi ro | Độ chính xác khi micro điện thoại đặt xa 1–3 mét trong chỗ ồn chưa biết; phải đo |
-| Dùng thêm | Tự chọn chiều trong Hội thoại theo giọng (giọng tôi thì dịch sang tiếng họ), không phụ thuộc ngôn ngữ đang nói |
+| Dùng thêm | Tự chọn chiều Nói/Nghe theo giọng (giọng tôi thì dịch sang tiếng họ), không phụ thuộc ngôn ngữ đang nói |
 
 ### 4.3 Nhận diện ngôn ngữ: nâng cấp cổng hiện có
 
@@ -136,7 +136,7 @@ Không cần mô hình mới. Hai thay đổi về cách dùng:
 | Thay đổi | Lợi ích | Rủi ro |
 |---|---|---|
 | **Nhớ quyết định của câu trước.** Câu mới bắt đầu trong vòng vài giây sau một câu đã cho qua thì gửi ngay, kiểm tra lại sau 1 giây | Bỏ độ trễ 1–2 giây ở đầu phần lớn các câu | Người khác nói chen thì lọt tối đa 1 giây, khoảng 0,0004 USD mỗi lần (ước tính) |
-| **Tự chọn chiều.** Hai phiên đã mở sẵn; nghe ra tiếng Việt thì đưa vào chiều "tôi nói", tiếng Trung thì vào chiều "họ nói" | Hội thoại và màn Đối diện không cần bấm nút | Câu đầu mỗi lượt trễ 1–2 giây; nhận nhầm thì câu bị gửi sai chiều (lớp lọc theo chữ sẽ ẩn đi) |
+| **Tự chọn chiều.** Hai phiên đã mở sẵn; nghe ra tiếng Việt thì đưa vào chiều "tôi nói", tiếng Trung thì vào chiều "họ nói" | Nói/Nghe và màn Đối diện không cần bấm nút | Câu đầu mỗi lượt trễ 1–2 giây; nhận nhầm thì câu bị gửi sai chiều (lớp lọc theo chữ sẽ ẩn đi) |
 
 Về mô hình: danh mục sherpa-onnx chỉ có họ Whisper cho việc này. SenseVoice nhận diện được Trung, Anh, Nhật, Hàn, Quảng Đông nhưng không có tiếng Việt, nên không thay được Whisper tiny.
 
@@ -206,7 +206,7 @@ Dùng vào việc gì:
 | 1 | Cổng ngôn ngữ nhớ quyết định của câu trước | Mỗi câu nhanh hơn 1–2 giây | Nhỏ | Tỉ lệ lọt khi có người nói chen |
 | 2 | Chỉ nhận chữ, đọc tiếng Việt trên máy cho chiều Nghe | Giảm khoảng 68% chi phí chiều Nghe; tải về gần như bằng không | Vừa | Cách tính phí khi chỉ nhận chữ; chất lượng giọng; độ trễ |
 | 3 | Khóa người nói | Bỏ toàn bộ chi phí cho người ngoài cuộc; bản dịch đỡ rối | Vừa | Độ chính xác khi thu xa, chỗ ồn |
-| 4 | Tự chọn chiều bằng ngôn ngữ | Hội thoại không cần bấm nút | Nhỏ | Tỉ lệ nhận nhầm ở câu ngắn |
+| 4 | Tự chọn chiều bằng ngôn ngữ | Không cần bấm Nói/Nghe | Nhỏ | Tỉ lệ nhận nhầm ở câu ngắn |
 | 5 | Luyện nói bằng nhận dạng tiếng Trung trên máy | Tính năng học không tốn phút | Vừa | Độ chính xác với giọng người mới học |
 | 6 | Gửi Opus | Ổn định hơn trên mạng yếu ở Trung Quốc | Nhỏ đến vừa | Quy cách Opus của máy chủ |
 | 7 | Dịch dự phòng khi mất mạng | Không bị im lặng khi rớt mạng | Lớn | Giấy phép HY-MT; tốc độ và chất lượng trên máy |

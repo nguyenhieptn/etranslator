@@ -1,4 +1,4 @@
-# EXPanda: mô hình kinh doanh
+# expanda: mô hình kinh doanh
 
 Phiên bản 0.1 (06/12/2026). Ghi lại phân tích trong buổi thảo luận ngày 06/12/2026. Các con số là ước tính trên giả định; chưa đo từ dữ liệu dùng thật.
 Tài liệu liên quan: [mô hình định giá](pricing-model.md), [mô hình kiểm soát](control-model.md), [kiến trúc bốn bước](../architecture/pipeline.md).

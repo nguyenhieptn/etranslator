@@ -38,8 +38,9 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
   `input_audio_format`) KHÔNG dùng.
 - Ở 3.8, phiên âm câu gốc luôn bật, không tắt được và không tính phí
   (ghi chú "tắt `input_audio_transcription`" chỉ đúng với 3.5).
-- Server tự đóng với lỗi "no semantic result after merged audio exceeded 60s" → reconnect và gửi lại `session.update`.
-  Bị rate limit: close code 1007 → reconnect với backoff lũy thừa.
+- Server tự đóng với lỗi "no semantic result after merged audio exceeded 30s" (trước là 60 s) → reconnect và gửi lại
+  `session.update`. Bị rate limit: close code 1007 → reconnect với backoff lũy thừa. Nhưng server dùng 1007 cho MỌI lý do
+  đóng (xem "Rớt kết nối" bên dưới).
 
 ### Engine thứ hai: Audio Realtime của gói Token Plan (thêm 11/2026)
 - `qwen-audio-3.0-realtime-plus` (key Token Plan `sk-sp-...`), app ra lệnh cho nó làm phiên dịch; chọn engine trong Cài đặt.
@@ -51,11 +52,28 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
   - KHÔNG hardcode key. Nhập key ở màn Settings, lưu mã hóa bằng Android Keystore. Không commit key.
 - Giai đoạn 2 (chia sẻ app): temporary API key (`st-...`, TTL 1–1800 s) cấp bởi 1 hàm backend nhỏ;
   app lấy token mới trước mỗi lần (re)connect.
+- 08/12/2026 đã chọn cách này cho bước hiện tại thay relay: máy chủ `server/` (bản thử ở `expanda.expsolution.io`)
+  cấp key tạm qua `POST /v1/qwen/token`. Đã thử: `st-` mở được WebSocket 3.8; hạn ngắn nhất thực tế 60 s; key hết hạn
+  bị từ chối lúc bắt tay nhưng phiên đang mở không bị cắt. Kế hoạch và cách triển khai: `docs/architecture/token-server.md`.
+- Tài khoản (08/12/2026): đăng ký tên đăng nhập + email + mật khẩu, email xác minh bằng mã 6 số. App chưa đăng nhập thì hiện
+  `ui/AuthScreen.kt`; `account/Account.kt` giữ token thiết bị (Keystore), cấp `QwenAuth` cho `QwenSession` trước MỖI lần nối
+  và báo mức dùng mỗi 30 s (số cộng dồn). Đã đăng nhập thì LiveTranslate KHÔNG dùng key gõ tay; Audio Realtime vẫn dùng key gõ tay.
+- Tính tiền (08/12/2026): số dư theo giây âm thanh thực gửi, dùng thử 10 phút/email, hết phút thì máy chủ trả 402 và app
+  dừng; mua gói bằng chuyển khoản (VietQR) ở Cài đặt > Gói phút. Trang quản trị `https://expanda.expsolution.io/admin`
+  (`server/src/admin.html`, `adminApi.mjs`). Chi tiết: `docs/architecture/token-server.md` mục 8.
 - Endpoint/region/key để trong cấu hình để đổi Singapore ⇄ Beijing (`dashscope.aliyuncs.com`) không cần sửa code.
 
 ### Mã nguồn (`app/src/main/java/app/etranslator/`)
-- Cả tab Nghe và Hội thoại đều mở sẵn 2 session (THEM→tiếng tôi, ME→tiếng họ) và chỉ đổi luồng mic,
-  để đổi chiều tức thì, không tốn quota 10 RPM. Tab Nghe: nút Nghe = THEM, nút Nói = ME; đang chạy chạm nút kia
+- Mã dùng chung Android + iOS (Kotlin Multiplatform, chọn 09/12/2026): module `shared/` (`commonMain`, `androidMain`, `iosMain`).
+  Đã chuyển: giao thức Qwen (`qwen/QwenSession.kt`, `Reconnect.kt`), API tài khoản (`account/AccountApi.kt`), lọc theo chữ và
+  tính đặc trưng âm thanh (`lang/LangFilter.kt`, `LangScorer.kt`, `WhisperFbank.kt`, `EcapaFbank.kt`). Phần riêng nền tảng
+  đi qua interface: WebSocket `WsConnector` (Android `OkHttpWs`, iOS `KtorWs`), HTTP `HttpCall` (`OkHttpCall`/`KtorCall`),
+  khóa `platform.Lock`, nhật ký `platform.Log.sink` (Android gắn vào `EventLog` trong `App`). Mã chung KHÔNG dùng API
+  Java/Android (`synchronized`, `java.util.*`, `R.string`): chuỗi lỗi qua `QwenSession.Msg`. Kiểm iOS:
+  `./gradlew :shared:compileKotlinIosArm64`.
+- Chỉ còn MỘT chế độ (08/12/2026 bỏ tab Hội thoại: Nói + Nghe với micro/đầu ra riêng từng chiều đã bao trọn nó).
+  Mở sẵn 2 session (THEM→tiếng tôi, ME→tiếng họ) và chỉ đổi luồng mic,
+  để đổi chiều tức thì, không tốn quota 10 RPM. Hai nút cạnh nhau: Nói = ME (trái), Nghe = THEM (phải); đang chạy chạm nút kia
   để chuyển, chạm nút đang sáng để dừng. Mỗi chiều có micro riêng (`micSource`/`speakMic`): đổi chiều mà khác
   micro thì đóng/mở lại MicCapture và định tuyến SCO (`TranslatorEngine.setActive`).
 - Màn chính: thanh âm lượng micro (`micLevel`) và loa (`outLevel`) trên nút đang hoạt động; cỡ chữ `textSize`.
@@ -74,20 +92,23 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
   vàng = đang nối, đỏ "mất kết nối, đang thử lại…" = nối lại đã hỏng và đang chờ thử tiếp. Lúc đang nối lại, lý do
   kỹ thuật của lần rớt (nguyên văn) hiện thành một nhãn nhỏ; băng lỗi tạm thời tự gỡ khi nối lại được.
 - Chính sách nối lại (`qwen/Reconnect.kt`, `Backoff`): kết nối đã sẵn sàng >30 s mà rớt thì nối lại NGAY; nối lại hỏng
-  thì chờ 1→2→4…→30 s; close 1007 (giới hạn 10 kết nối/phút) chờ ít nhất 10 s. Có mạng lại
+  thì chờ 1→2→4…→30 s; close 1007 với lý do lạ (coi là giới hạn 10 kết nối/phút) chờ ít nhất 10 s. Có mạng lại
   (`ConnectivityManager` callback trong `TranslatorEngine`) thì bỏ thời gian chờ (`QwenSession.kick`).
 - Âm thanh thu trong lúc đang nối/nối lại được giữ (≤8 s gần nhất, ≤15 s tuổi) và gửi bù sau `session.updated`
   (`AudioBacklog`; chỉ LiveTranslate, model hội thoại không gửi bù). Âm thanh đã gửi vào socket chết thì vẫn mất.
-- Không coi là lỗi (không hiện băng đỏ, nối lại ngay): server đóng với "no semantic result after merged audio
-  exceeded 60s", và việc model hội thoại tự mở phiên mới sau `MAX_CHAT_TURNS`.
+- Không coi là lỗi (không hiện băng đỏ, không chờ 10 s; `isRoutineClose` trong `QwenSession.kt`): server gửi `error` rồi
+  đóng 1007 với "no semantic result after merged audio exceeded 30s", `response_idle_timeout` (900 s không có phản hồi:
+  chiều mở sẵn không dùng bị đóng ~mỗi 15 phút), "model repeat output happened", "Response stream timeout
+  (timeout_seconds=60, …)"; và việc model hội thoại tự mở phiên mới sau `MAX_CHAT_TURNS`. Kết nối đã chạy >30 s thì nối
+  lại ngay; vừa mở đã bị đóng thì vẫn lùi 1→2→4 s để không mở liên tục.
+- Lỗi không chặn hẳn của chiều mở sẵn KHÔNG dùng chỉ ghi nhật ký (`error not shown`), không hiện băng đỏ; key bị từ chối
+  thì vẫn báo và dừng.
 - Tài liệu Alibaba (đọc 12/2026) KHÔNG nêu thời gian chờ khi rảnh, thời lượng tối đa của một phiên hay yêu cầu
   heartbeat; chỉ nêu close 1007 và thông báo 60 s ở trên. Muốn biết lý do rớt thật thì xem nhật ký.
-- Thấy trong nhật ký thật (06–07/12/2026): server đóng bằng close 1007 cho MỌI lý do, không chỉ giới hạn kết nối, nên app
-  hiện chờ ≥10 s sau mỗi lần (tối 07/12: 27 lần, tổng ~243 s không dịch). Các lý do gặp: `response_idle_timeout` (phiên
-  không có phản hồi 900 s: chiều mở sẵn không dùng bị đóng ~mỗi 15 phút), "Response stream timeout (timeout_seconds=60)",
-  "model repeat output happened", "no semantic result after merged audio exceeded 30s" (nay là 30 s, không còn 60 s;
-  app vẫn bắt theo chuỗi "no semantic result"). Lỗi của chiều mở sẵn vẫn hiện băng đỏ dù đang dùng chiều kia
-  (`isCurrent` chỉ so `legs[dir]`). CHƯA sửa.
+- Thấy trong nhật ký thật (06–07/12/2026, đã sửa 08/12): trước đây app coi mọi close 1007 là bị giới hạn nên chờ ≥10 s
+  sau mỗi lần (tối 07/12: 27 lần, tổng ~243 s không dịch), và báo đỏ cả lỗi của chiều mở sẵn. Thêm một lỗi chạy đua:
+  OkHttp có thể gọi `onClosed` (luồng ghi) trước khi `onClosing` (luồng đọc) xong, nên hai hàm phải phân loại giống nhau
+  (`closeDrop`). Chưa từng thấy close vì giới hạn kết nối thật trong nhật ký, nên chưa biết nguyên văn lý do của nó.
 - Nhật ký: `files/logs/events.log` (đầy 1 MB đổi thành `events.1.log`), cũng ra logcat tag `eTranslator`. Ghi: mỗi lần
   nối (thời gian bắt tay), lý do rớt + đã sẵn sàng bao lâu + số giây audio đã gửi, sự kiện `error`, thay đổi mạng,
   token và chi phí mỗi phiên. KHÔNG ghi nội dung câu nói/bản dịch hay API key. Đọc:
@@ -112,31 +133,35 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
   + ≤150 thuật ngữ trong `instructions`. Lĩnh vực chọn ở màn chính (khi đang dừng) hoặc Cài đặt.
 - Mỗi engine một API key riêng (`liveKey`, `audioKey`); key cũ `api_key_enc` tự chuyển theo tiền tố `sk-sp-`.
 
-### Giao diện EXPanda (thêm 12/2026)
+### Giao diện expanda (thêm 12/2026)
 Áp dụng `docs/brand/brand-identity.md` và phần đã có của `docs/ux/ux-spec.md`. Mới đổi phần nhìn và tên hiển thị;
 các tính năng "mới" trong ux-spec (Học, Tôi, Đối diện, đăng nhập, số phút) CHƯA làm.
 - Màu (`ui/Theme.kt`, `ExpandaTheme`): chỉ đen, trắng, xám của thương hiệu; KHÔNG dùng màu động của Android.
   Sáng/tối mặc định theo hệ thống; nút nhỏ ◐ trên thanh đầu màn Dịch (`ui/DisplayMenu.kt`) cho chọn Giao diện
-  (theo hệ thống/sáng/tối) và Ngôn ngữ giao diện, áp dụng ngay, dùng được cả lúc đang dịch; Cài đặt > Hiển thị cũng có
-  (áp dụng khi bấm Lưu). Sáng/tối riêng của app dùng `UiModeManager.setApplicationNightMode` (`ui/UiTheme.kt`, hệ thống
+  (theo hệ thống/sáng/tối) và Ngôn ngữ giao diện, áp dụng ngay, dùng được cả lúc đang dịch; Cài đặt > Hiển thị cũng có.
+  Cài đặt kiểu Android (08/12/2026): trang đầu là danh sách mục (Tài khoản, Gói phút, Ngôn ngữ & lĩnh vực, Micro & loa,
+  Lọc & tiết kiệm, Hiển thị; Nâng cao: Engine dịch, Gỡ lỗi), mỗi mục một trang con; thay đổi LƯU NGAY, không có nút Lưu. Sáng/tối riêng của app dùng `UiModeManager.setApplicationNightMode` (`ui/UiTheme.kt`, hệ thống
   tự lưu, Activity dựng lại) chứ không đổi màu trong Compose, để nền lúc khởi động (`res/values{,-night}/themes.xml`)
   và màu icon thanh trạng thái cũng đi theo.
 - Ba màu chức năng (Trúc, Hổ phách, Đỏ) chỉ báo trạng thái, luôn kèm hình và chữ: `StatusMark` (chấm đặc = sẵn sàng,
   vòng hở quay = đang nối, gạch chéo = mất kết nối, hai vạch = tạm ngưng). Nút đang hoạt động đảo màu nên chọn sắc độ
   bằng `statusColorsOn(màu nền)`, không theo giao diện sáng/tối.
 - Bản ghi: lời của họ là bong bóng sáng bên trái, lời của tôi là bong bóng đảo màu bên phải (`BubbleShape`, đuôi như
-  mảng mắt của logo). Câu cũ chỉ nhạt chữ (alpha 0,84 để chữ phụ vẫn đạt 4,5:1), không làm nhạt nền.
-- Đang dịch thì phần chuẩn bị (Nghe/Hội thoại, cặp ngôn ngữ, lĩnh vực) thu lại. Cặp ngôn ngữ đổi được ngay trên màn Dịch.
+  bong bóng mặt gấu của logo). Câu cũ chỉ nhạt chữ (alpha 0,84 để chữ phụ vẫn đạt 4,5:1), không làm nhạt nền.
+- Đang dịch thì phần chuẩn bị (cặp ngôn ngữ, lĩnh vực) thu lại. Trạng thái + ghi chú (nghe thấy, chi phí, giây đã chặn)
+  gộp thành MỘT dòng. Cặp ngôn ngữ đổi được ngay trên màn Dịch.
 - Logo: `tools/gen_brand_assets.py` sinh các vector drawable (biểu tượng, chữ, icon app, icon thông báo) từ thông số trong
-  `docs/brand/gen_logo.py`; không sửa tay các file đó. Chữ EXPanda là hình vẽ, không gõ bằng phông. Trên nền tối, biểu tượng
-  nằm trong ô trắng (`Lockup`), không đảo màu.
+  `docs/brand/gen_logo.py`; không sửa tay các file đó. Logo thiết kế lại 08/12/2026: mặt gấu trúc là bong bóng thoại,
+  tên viết toàn chữ thường "expanda" (kể cả đầu câu). Biểu tượng là hình MỘT màu (lòng mặt, chấm mắt là lỗ khoét evenodd)
+  để icon đơn sắc dùng nguyên hình. Chữ expanda là hình vẽ, không gõ bằng phông. Trên nền tối, biểu tượng nằm trong ô trắng
+  (`Lockup`), không đảo màu.
 - Hoạt ảnh lặp vô hạn phải KẾT THÚC ở trạng thái nhìn rõ nhất: máy bật "xóa hiệu ứng động" thì Compose nhảy tới giá trị cuối.
 - Màn hình tách phần vẽ khỏi engine/nơi lưu (`TranslateScreen`, `SettingsContent`, `GlossaryContent`) để chụp ảnh trên JVM:
   `./gradlew testDebugUnitTest -Pscreenshots` (Robolectric + Roborazzi, 411 × 891 dp như S25 Ultra) ghi vào
   `app/build/screenshots/`. Phông trong ảnh là của Robolectric, không phải của One UI. Không có `-Pscreenshots` thì bỏ qua.
 
 ### Giao diện đa ngôn ngữ (thêm 12/2026)
-- Tên hiển thị: EXPanda (`app_name`; mã gói vẫn là `app.etranslator`). Chuỗi giao diện nằm ở `res/values` (tiếng Anh, mặc định), `values-vi`, `values-zh-rCN`;
+- Tên hiển thị: expanda (`app_name`; mã gói vẫn là `app.etranslator`). Chuỗi giao diện nằm ở `res/values` (tiếng Anh, mặc định), `values-vi`, `values-zh-rCN`;
   thêm/sửa chuỗi phải sửa đủ cả 3. Không viết chuỗi hiển thị cứng trong Kotlin.
   Các file strings.xml được SINH bởi `python3 tools/gen_strings.py app/src/main/res`: sửa bảng trong script rồi chạy lại.
 - Chọn ngôn ngữ giao diện trong Cài đặt (Android 13+, `ui/UiLanguage.kt` dùng LocaleManager; cũng có trong cài đặt
@@ -162,8 +187,8 @@ các tính năng "mới" trong ux-spec (Học, Tôi, Đối diện, đăng nhậ
 1b. **Nút "Nói"** (tab Nghe, phía trên nút Nghe): tôi nói tiếng mình qua mic tai nghe (Bose, SCO) → dịch sang tiếng họ
    → phát loa ngoài. Mic/đầu ra chỉnh trong Cài đặt (`speakMic`, `speakOutput`). Trong engine: `Mode.LISTEN` +
    `start(Direction.ME)` = chỉ mở 1 session chiều ME.
-2. **Chế độ Hội thoại theo lượt**: nút "Tôi nói" (Việt→Trung/Anh, phát loa ngoài) và "Họ nói" (Trung/Anh→Việt, phát vào tai nghe).
-   Mỗi chiều 1 session với ngôn ngữ đích riêng.
+2. ~~Chế độ Hội thoại theo lượt~~: bỏ 08/12/2026. Không có tai nghe thì Cài đặt > Micro & loa > "Không dùng tai nghe"
+   (cả hai chiều micro điện thoại, phát loa). Hai người nhìn chung một máy: màn Đối diện trong ux-spec (chưa làm).
 3. Hiển thị text bản dịch (và text gốc nếu bật).
 4. Chọn cặp ngôn ngữ, voice, bật/tắt voice clone.
 5. Tự reconnect WebSocket khi rớt mạng (quan trọng ở Trung Quốc).
@@ -172,7 +197,9 @@ các tính năng "mới" trong ux-spec (Học, Tôi, Đối diện, đăng nhậ
 - Dùng mic Bose → Bluetooth chuyển sang HFP/SCO (~16 kHz, chất lượng phát cũng giảm). Ưu tiên mic điện thoại cho chế độ Nghe.
 - Android chỉ thu 1 nguồn mic tại 1 thời điểm → hội thoại làm theo lượt.
 - Chống vọng: `MediaRecorder.AudioSource.VOICE_COMMUNICATION` (AEC) hoặc tạm dừng gửi mic khi đang phát bản dịch qua loa.
-  (Hiện dùng cách tạm dừng gửi mic.)
+  (Hiện dùng cách tạm dừng gửi mic, CHỈ khi micro là micro điện thoại; micro Bose không tắt vì gần như không thu tiếng loa.
+  Chiều Nói ra loa: bản dịch được giữ tới khi tôi ngừng nói 0,8 s (tối đa 12 s) rồi mới đọc, để loa không đọc chen làm
+  tắt micro giữa câu — lỗi "nói dài bị cắt dần" 09/12/2026. Nhật ký lúc dừng: `echo-muted`, `turn-holds`.)
 - Chọn thiết bị âm thanh: `AudioManager.setCommunicationDevice()` (API 31+).
   (Hiện dùng `setPreferredDevice` trên AudioRecord/AudioTrack để không rời chế độ media/A2DP.)
 - VAD phía client để không gửi khoảng lặng: Silero v4 (`assets/vad/silero_vad.onnx`, ngưỡng 0,4; chạy bằng ONNX Runtime Java

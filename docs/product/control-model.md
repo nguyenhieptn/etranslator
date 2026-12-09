@@ -1,4 +1,4 @@
-# EXPanda: mô hình kiểm soát
+# expanda: mô hình kiểm soát
 
 Phiên bản 0.1 (06/12/2026). Ghi lại phân tích trong buổi thảo luận ngày 06/12/2026. Đây là thiết kế đề xuất; chưa lập trình.
 Tài liệu liên quan: [relay](../architecture/relay.md), [mô hình kinh doanh](business-model.md), [kiến trúc bốn bước](../architecture/pipeline.md).

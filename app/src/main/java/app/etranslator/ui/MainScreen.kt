@@ -16,6 +16,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -73,13 +75,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.etranslator.Direction
 import app.etranslator.Entry
-import app.etranslator.Mode
 import app.etranslator.R
 import app.etranslator.TranslatorEngine
 import app.etranslator.TranslatorService
@@ -96,7 +102,6 @@ import kotlinx.coroutines.flow.StateFlow
 /** Các thao tác của màn Dịch, tách khỏi phần vẽ để màn hình dựng được mà không cần engine (xem ScreenshotTest). */
 class TranslateActions(
     val press: (Direction) -> Unit = {},
-    val setMode: (Mode) -> Unit = {},
     val end: () -> Unit = {},
     val clear: () -> Unit = {},
     val dismissError: () -> Unit = {},
@@ -163,8 +168,7 @@ fun MainScreen(engine: TranslatorEngine, store: SettingsStore, onOpenSettings: (
         when {
             !state.running -> start(dir)
             state.active != dir -> engine.setActive(dir)
-            state.mode == Mode.LISTEN -> engine.stop()
-            else -> engine.setActive(null)
+            else -> engine.stop()
         }
     }
 
@@ -190,7 +194,6 @@ fun MainScreen(engine: TranslatorEngine, store: SettingsStore, onOpenSettings: (
         display = DisplayChoice(theme, uiLang, uiLanguages),
         actions = TranslateActions(
             press = ::press,
-            setMode = engine::setMode,
             end = engine::stop,
             clear = engine::clearTranscript,
             dismissError = engine::dismissError,
@@ -247,15 +250,6 @@ fun TranslateScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             AnimatedVisibility(visible = !state.running, modifier = side) {
                 Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Segmented(
-                        options = listOf(
-                            Mode.LISTEN to stringResource(R.string.mode_listen),
-                            Mode.CONVERSATION to stringResource(R.string.mode_conversation),
-                        ),
-                        selected = state.mode,
-                        modifier = Modifier.fillMaxWidth(),
-                        onSelect = actions.setMode,
-                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         LanguagePairPicker(settings.myLang, settings.theirLang, actions.setLanguages)
                         DomainPicker(domains, settings.domain, actions.setDomain)
@@ -265,7 +259,6 @@ fun TranslateScreen(
 
             Column(side.padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusLine(state)
-                StatusNotes(state)
                 if (notifOff) {
                     Notice(
                         stringResource(R.string.notif_off),
@@ -289,39 +282,25 @@ fun TranslateScreen(
             Column(side.padding(top = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val my = lang(settings.myLang)
                 val their = lang(settings.theirLang)
-                val listen = state.mode == Mode.LISTEN
-                val them = @Composable {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Nghe (dùng nhiều nhất) bên phải, gần ngón cái.
                     DirectionButton(
-                        title = stringResource(if (listen) R.string.btn_listen_title else R.string.turn_them),
-                        subtitle = stringResource(R.string.dir_subtitle, their, my, outName(settings.toSpeaker(false))),
+                        title = stringResource(R.string.btn_speak_title),
+                        subtitle = stringResource(R.string.dir_short, my, their),
+                        icon = R.drawable.ic_mic,
+                        dir = Direction.ME, state = state, micLevel = micLevel, outLevel = outLevel, compact = true,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) { actions.press(Direction.ME) }
+                    DirectionButton(
+                        title = stringResource(R.string.btn_listen_title),
+                        // Chữ "Nghe" đã là tên nút: dòng phụ chỉ ghi ngôn ngữ đang nghe.
+                        subtitle = stringResource(R.string.listen_lang, their),
                         icon = R.drawable.ic_hearing,
-                        dir = Direction.THEM, state = state, micLevel = micLevel, outLevel = outLevel,
+                        dir = Direction.THEM, state = state, micLevel = micLevel, outLevel = outLevel, compact = true,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     ) { actions.press(Direction.THEM) }
                 }
-                val me = @Composable {
-                    val speaker = if (listen) settings.speakOutput == Output.SPEAKER else settings.toSpeaker(true)
-                    DirectionButton(
-                        title = stringResource(if (listen) R.string.btn_speak_title else R.string.turn_me),
-                        subtitle = stringResource(R.string.dir_subtitle, my, their, outName(speaker)),
-                        icon = R.drawable.ic_mic,
-                        dir = Direction.ME, state = state, micLevel = micLevel, outLevel = outLevel,
-                    ) { actions.press(Direction.ME) }
-                }
-                // Tab Nghe: nút Nghe (dùng nhiều nhất) nằm dưới cùng, gần ngón cái. Hội thoại: lượt của họ trước, lượt của tôi sau.
-                if (listen) {
-                    me()
-                    them()
-                    if (state.running) Hint(stringResource(R.string.hint_switch), Modifier.fillMaxWidth(), center = true)
-                } else {
-                    them()
-                    me()
-                    if (state.running) {
-                        Hint(stringResource(R.string.hint_conv), Modifier.fillMaxWidth(), center = true)
-                        OutlinedButton(onClick = actions.end, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text(stringResource(R.string.action_end))
-                        }
-                    }
-                }
+                if (state.running) Hint(stringResource(R.string.hint_switch), Modifier.fillMaxWidth(), center = true)
             }
         }
     }
@@ -340,6 +319,9 @@ private fun DirectionButton(
     state: UiState,
     micLevel: StateFlow<Float>,
     outLevel: StateFlow<Float>,
+    /** Nửa bề ngang (tab Nghe): xếp dọc biểu tượng, tên, dòng phụ; thanh âm lượng ở dưới. */
+    compact: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val active = state.running && state.active == dir
@@ -348,12 +330,43 @@ private fun DirectionButton(
     val content = if (active) colors.inverseOnSurface else colors.onSurface
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(28.dp),
+        shape = if (compact) CircleShape else RoundedCornerShape(28.dp),
         color = container,
         contentColor = content,
         border = if (active) null else BorderStroke(1.dp, colors.outline),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp).semantics { selected = active },
+        modifier = modifier.heightIn(min = if (compact) 64.dp else 80.dp).semantics { selected = active },
     ) {
+        if (compact) {
+            // Nửa bề ngang: một hàng gọn như nút viên thuốc. Đang chạy thì dòng phụ thành sóng micro + loa.
+            Row(Modifier.padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).background(content, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(icon), contentDescription = null, Modifier.size(22.dp), tint = container)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        if (active) {
+                            Spacer(Modifier.width(8.dp))
+                            StatusMark(linkStatus(state), on = container, breathing = true)
+                        }
+                    }
+                    if (active) {
+                        Row(Modifier.height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LevelBars(micLevel, lit = state.hearing, color = content, height = 16.dp)
+                            Spacer(Modifier.width(8.dp))
+                            SpeakerGlow(outLevel, color = content, size = 18.dp)
+                        }
+                    } else {
+                        Text(
+                            subtitle, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.7f),
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            return@Surface
+        }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).background(content, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(painterResource(icon), contentDescription = null, Modifier.size(26.dp), tint = container)
@@ -397,13 +410,13 @@ private fun activityText(state: UiState, outLevel: StateFlow<Float>): String {
 
 /** 5 cột sóng theo mức âm micro; mờ khi đang chờ (không gửi), sáng khi đang thu và gửi đi. */
 @Composable
-private fun LevelBars(level: StateFlow<Float>, lit: Boolean, color: Color) {
+private fun LevelBars(level: StateFlow<Float>, lit: Boolean, color: Color, height: Dp = 32.dp) {
     val v by level.collectAsStateWithLifecycle()
-    Row(Modifier.height(32.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(height), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf(0.55f, 0.85f, 1f, 0.8f, 0.5f).forEach { w ->
             val h by animateFloatAsState((0.18f + v * w * 1.3f).coerceAtMost(1f), tween(90), label = "bar")
             Box(
-                Modifier.width(5.dp).height(32.dp * h)
+                Modifier.width(if (height < 24.dp) 3.dp else 5.dp).height(height * h)
                     .background(color.copy(alpha = if (lit) 1f else 0.4f), RoundedCornerShape(3.dp))
             )
         }
@@ -412,10 +425,10 @@ private fun LevelBars(level: StateFlow<Float>, lit: Boolean, color: Color) {
 
 /** Biểu tượng loa sáng theo mức âm bản dịch đang phát. */
 @Composable
-private fun SpeakerGlow(level: StateFlow<Float>, color: Color) {
+private fun SpeakerGlow(level: StateFlow<Float>, color: Color, size: Dp = 26.dp) {
     val v by level.collectAsStateWithLifecycle()
     val a by animateFloatAsState(if (v > 0.02f) 0.5f + v / 2 else 0.3f, tween(120), label = "spk")
-    Icon(painterResource(R.drawable.ic_volume), contentDescription = null, Modifier.size(26.dp).alpha(a), tint = color)
+    Icon(painterResource(R.drawable.ic_volume), contentDescription = null, Modifier.size(size).alpha(a), tint = color)
 }
 
 /**
@@ -431,68 +444,58 @@ private fun linkStatus(state: UiState): Status {
     }
 }
 
-/** Dòng trạng thái: dấu (hình + màu chức năng) và chữ; trình đọc màn hình đọc lên khi thay đổi. */
+/**
+ * Dòng trạng thái DUY NHẤT: dấu (hình + màu chức năng), trạng thái kết nối, rồi các ghi chú ngắn cách nhau bằng " · "
+ * (ngôn ngữ vừa nghe thấy, lý do rớt khi đang nối lại, chi phí ước tính, số giây đã chặn). Quá dài thì cắt bằng "…".
+ * Trình đọc màn hình đọc lên khi thay đổi.
+ */
 @Composable
 private fun StatusLine(state: UiState) {
     val colors = MaterialTheme.colorScheme
-    val status = when {
-        !state.running -> null
-        state.mode == Mode.CONVERSATION && state.active == null -> Status.PAUSED
-        else -> linkStatus(state)
-    }
-    val text = stringResource(
+    val status = if (state.running) linkStatus(state) else null
+    val head = stringResource(
         when (status) {
-            null -> if (state.mode == Mode.LISTEN) R.string.status_idle_listen else R.string.status_idle_conv
+            null -> R.string.status_idle_listen
             Status.PAUSED -> R.string.state_paused
             Status.LOST -> R.string.link_retrying
             Status.CONNECTING -> R.string.link_connecting
             Status.READY -> R.string.link_ready
         }
     )
-    val locale = LocalConfiguration.current.locales[0]
-    Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
-        if (status != null) {
-            StatusMark(status, on = colors.background)
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(
-            text.replaceFirstChar { it.titlecase(locale) },
-            style = if (status != null) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-            color = if (status != null) colors.onBackground else colors.onSurfaceVariant,
-        )
-    }
-}
-
-/** Các ghi chú ngắn dưới dòng trạng thái: ngôn ngữ vừa nghe thấy, lý do rớt kết nối, chi phí ước tính, số giây đã chặn. */
-@Composable
-private fun StatusNotes(state: UiState) {
     val notes = buildList {
         state.heardLang?.takeIf { state.running }?.let {
             val name = if (it == "nn") stringResource(R.string.lang_noise) else lang(it)
             add(stringResource(if (state.heardDropped) R.string.status_heard_skipped else R.string.status_heard, name))
         }
         // Lý do kỹ thuật của lần rớt gần nhất (nguyên văn từ server/hệ thống), hiện trong lúc đang nối lại.
-        if (state.running) {
-            (state.active?.let { state.linkNotes[it] } ?: state.linkNotes.values.firstOrNull().takeIf { state.active == null })
-                ?.let { add(it.take(90)) }
-        }
+        if (state.running) state.active?.let { state.linkNotes[it] }?.let { add(it.take(60)) }
         if (state.costUsd > 0) add(stringResource(R.string.status_cost, state.costUsd))
-        dropped(state)?.let(::add)
+        if (state.droppedSec > 0) add(stringResource(R.string.status_dropped, state.droppedSec))
         if (state.running && state.recording) add(stringResource(R.string.status_debug_rec))
     }
-    if (notes.isEmpty()) return
-    val colors = MaterialTheme.colorScheme
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        notes.forEach {
-            Surface(shape = CircleShape, color = Color.Transparent, border = BorderStroke(1.dp, colors.outlineVariant)) {
-                Text(
-                    it,
-                    Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = colors.onSurfaceVariant,
-                )
-            }
+    val locale = LocalConfiguration.current.locales[0]
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (status != null) {
+            StatusMark(status, on = colors.background)
+            Spacer(Modifier.width(8.dp))
         }
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = if (status != null) FontWeight.SemiBold else null,
+                    color = if (status != null) colors.onBackground else colors.onSurfaceVariant)) {
+                    append(head.replaceFirstChar { it.titlecase(locale) }.removeSuffix("."))
+                }
+                if (notes.isNotEmpty()) withStyle(SpanStyle(color = colors.onSurfaceVariant, fontFeatureSettings = "tnum")) {
+                    append("  ·  " + notes.joinToString("  ·  "))
+                }
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -524,7 +527,8 @@ private fun DomainPicker(domains: List<Pair<String, String>>, selected: String, 
     var open by remember { mutableStateOf(false) }
     val name = domains.firstOrNull { it.first == selected }?.second ?: selected
     Box {
-        SelectChip(name, description = stringResource(R.string.domain_chip, name)) { open = true }
+        // Trên ô chỉ hiện tên ngắn (phần trước " – "), menu vẫn hiện tên đầy đủ: để vừa một hàng cùng ô ngôn ngữ.
+        SelectChip(name.substringBefore(" – ").take(18), description = stringResource(R.string.domain_chip, name)) { open = true }
         BrandMenu(expanded = open, onDismiss = { open = false }) {
             domains.forEach { (id, label) ->
                 CheckItem(label, selected = id == selected) { open = false; onSelect(id) }
@@ -533,8 +537,6 @@ private fun DomainPicker(domains: List<Pair<String, String>>, selected: String, 
     }
 }
 
-@Composable
-private fun outName(speaker: Boolean) = stringResource(if (speaker) R.string.out_speaker_lc else R.string.out_headphone_lc)
 
 @Composable
 private fun lang(code: String) = langName(LocalContext.current, code)
@@ -625,10 +627,3 @@ private fun PinyinLine(text: String, base: TextStyle, color: Color) {
     )
 }
 
-/** Âm thanh bị chặn trên máy: không tốn ~7 token/s audio vào và ~12,5 token/s audio ra. */
-@Composable
-private fun dropped(state: UiState): String? {
-    if (state.droppedSec <= 0) return null
-    val saved = state.droppedSec * (7 * 7.5 + 12.5 * 30.0) / 1_000_000
-    return stringResource(R.string.status_dropped, state.droppedSec, saved)
-}

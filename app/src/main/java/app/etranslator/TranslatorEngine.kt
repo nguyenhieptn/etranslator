@@ -27,11 +27,16 @@ import app.etranslator.lang.EcapaLid
 import app.etranslator.lang.LanguageGate
 import app.etranslator.lang.SameLangFilter
 import app.etranslator.lang.WhisperLid
+import app.etranslator.account.Account
 import app.etranslator.qwen.Link
+import app.etranslator.qwen.QwenAuth
+import app.etranslator.qwen.OkHttpWs
 import app.etranslator.qwen.QwenSession
 import app.etranslator.qwen.SessionConfig
 import app.etranslator.qwen.Usage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -39,17 +44,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-enum class Mode { LISTEN, CONVERSATION }
 
 /** Ai đang nói. ME: tôi nói -> dịch sang tiếng của họ, phát loa ngoài. THEM: họ nói -> dịch sang tiếng tôi, phát tai nghe. */
 enum class Direction { ME, THEM }
@@ -66,7 +72,6 @@ data class Entry(
 )
 
 data class UiState(
-    val mode: Mode = Mode.LISTEN,
     val running: Boolean = false,
     val active: Direction? = null,
     val links: Map<Direction, Link> = emptyMap(),
@@ -87,10 +92,27 @@ data class UiState(
 )
 
 private const val HOLD_MS = 900L
+/** Báo mức dùng cho máy chủ expanda mỗi 30 s khi đang dịch: hết phút thì bị dừng muộn nhất ~30 s. */
+private const val USAGE_REPORT_MS = 30_000L
+/** Chiều Nói: coi là tôi đã nói xong sau khoảng lặng này (ms) thì mới đọc bản dịch ra loa. */
+private const val TURN_GAP_MS = 800L
+/** Chiều Nói: giữ bản dịch tối đa bấy nhiêu ms dù tôi vẫn nói liền. */
+private const val TURN_MAX_HOLD_MS = 12_000L
 
-class TranslatorEngine(private val app: Context) {
+class TranslatorEngine(private val app: Context, private val account: Account) {
     private val store = SettingsStore(app)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var billingJob: Job? = null
+    /** Micro đang mở là micro Bluetooth (SCO): khi đó không tắt micro lúc loa phát. */
+    @Volatile private var btMicInUse = false
+    /** Số đo cho nhật ký: ms âm thanh micro bị bỏ vì loa đang phát; trong đó ms đang có tiếng nói. */
+    @Volatile private var echoMutedMs = 0L
+    @Volatile private var echoMutedSpeechMs = 0L
+    @Volatile private var turnHolds = 0
+
+    /** Tôi còn đang nói (chiều Nói): VAD nghe thấy tiếng trong [TURN_GAP_MS] gần nhất. */
+    private fun meSpeaking(): Boolean =
+        active == Direction.ME && SystemClock.elapsedRealtime() - (mic?.lastSpeech ?: 0) < TURN_GAP_MS
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
@@ -124,20 +146,20 @@ class TranslatorEngine(private val app: Context) {
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private var netWatch: ConnectivityManager.NetworkCallback? = null
 
-    fun setMode(mode: Mode) = _state.update { if (it.running) it else it.copy(mode = mode) }
-
     fun clearTranscript() = _state.update { it.copy(entries = emptyList()) }
 
     fun dismissError() = _state.update { it.copy(error = null) }
+
+    /** Cách lấy địa chỉ + key cho mỗi lần nối của lần chạy hiện tại. */
+    private var auth: suspend () -> QwenAuth = { error("not started") }
 
     /** Cấu hình còn hiệu lực của phiên đang chạy (để mở lại micro khi đổi chiều). */
     private var current: AppSettings? = null
     private var micChoice: MicSource? = null
     private var notice: String? = null
 
-    /** Micro dùng cho một chiều: tab Nghe có micro riêng cho Nghe (THEM) và Nói (ME); Hội thoại dùng micro của Nghe. */
-    private fun micFor(s: AppSettings, mode: Mode, dir: Direction) =
-        if (mode == Mode.LISTEN && dir == Direction.ME) s.speakMic else s.micSource
+    /** Micro dùng cho một chiều: Nghe (THEM) và Nói (ME) mỗi chiều một micro. */
+    private fun micFor(s: AppSettings, dir: Direction) = if (dir == Direction.ME) s.speakMic else s.micSource
 
     /** Chiều này có thu qua micro Bluetooth (SCO) không: khi đó tai nghe chuyển sang đường thoại. */
     private fun usesBtMic(choice: MicSource) = choice == MicSource.HEADSET && inputs().none {
@@ -153,38 +175,44 @@ class TranslatorEngine(private val app: Context) {
             return
         }
         val s = store.load()
-        if (s.apiKey.isBlank()) {
-            return fail(app.getString(R.string.err_no_key, app.getString(s.engine.label)))
+        // LiveTranslate: key tạm do máy chủ expanda cấp theo tài khoản; chưa đăng nhập thì dùng key gõ tay (gỡ lỗi).
+        // Audio Realtime (gói Token Plan, chỉ để thử): luôn dùng key gõ tay.
+        val viaAccount = s.engine == Engine.LIVE_TRANSLATE && account.session.value != null
+        if (!viaAccount && s.apiKey.isBlank()) {
+            return fail(
+                if (s.engine == Engine.LIVE_TRANSLATE) app.getString(R.string.err_not_signed_in)
+                else app.getString(R.string.err_no_key, app.getString(s.engine.label))
+            )
+        }
+        auth = if (viaAccount) account::qwenAuth else {
+            val direct = QwenAuth(s.realtimeUrl(), s.apiKey.trim())
+            suspend { direct }
         }
         if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             return fail(app.getString(R.string.err_no_mic_perm))
         }
-        val mode = _state.value.mode
         notice = null
         rec = if (s.debugRecord) DebugRecorder.open(app) else null
-        // Mở sẵn cả 2 chiều (tab Nghe: Nghe + Nói; Hội thoại: Họ + Tôi): đổi chiều chỉ đổi luồng micro,
+        // Mở sẵn cả 2 chiều (Nghe + Nói): đổi chiều chỉ đổi luồng micro,
         // không phải kết nối lại (nhanh, không tốn quota 10 kết nối/phút).
         val glossary = GlossaryStore(app).load()
         val newLegs = try {
             buildMap<Direction, Leg> {
                 put(
                     Direction.THEM,
-                    Leg(glossary, Direction.THEM, s, s.theirLang, s.myLang, s.toSpeaker(me = false),
-                        usesBtMic(micFor(s, mode, Direction.THEM))),
+                    Leg(glossary, Direction.THEM, s, s.theirLang, s.myLang, s.output == Output.SPEAKER,
+                        usesBtMic(micFor(s, Direction.THEM))),
                 )
-                val meToSpeaker = if (mode == Mode.LISTEN) s.speakOutput == Output.SPEAKER else s.toSpeaker(me = true)
                 put(
                     Direction.ME,
-                    Leg(glossary, Direction.ME, s, s.myLang, s.theirLang, meToSpeaker, usesBtMic(micFor(s, mode, Direction.ME))),
+                    Leg(glossary, Direction.ME, s, s.myLang, s.theirLang, s.speakOutput == Output.SPEAKER,
+                        usesBtMic(micFor(s, Direction.ME))),
                 )
             }
         } catch (e: Exception) {
             return fail(app.getString(R.string.err_audio_init, e.message.orEmpty()))
         }
-        val startDir = when {
-            mode == Mode.LISTEN -> initial ?: Direction.THEM
-            else -> initial
-        }
+        val startDir = initial ?: Direction.THEM
         current = s
         legs = newLegs
         active = startDir
@@ -209,7 +237,7 @@ class TranslatorEngine(private val app: Context) {
             },
             trace = rec?.gateTrace { active?.let { legs[it] }?.name ?: "-" },
         ).also { it.start() } else null
-        if (!openMic(micFor(s, mode, startDir ?: Direction.THEM))) {
+        if (!openMic(micFor(s, startDir ?: Direction.THEM))) {
             gate?.stop()
             gate = null
             legs = emptyMap()
@@ -225,12 +253,11 @@ class TranslatorEngine(private val app: Context) {
         }
         EventLog.log(
             "engine",
-            "start mode=$mode dir=$startDir engine=${s.engine} ${s.theirLang}<>${s.myLang} domain=${s.domain} " +
+            "start dir=$startDir engine=${s.engine} ${s.theirLang}<>${s.myLang} domain=${s.domain} " +
                 "vad=${s.clientVad}/${s.neuralVad} lid=${s.edgeLangId} net=${describeNetwork()}" +
                 if (rec != null) " debug-record" else "",
         )
         rec?.event("engine", "start") {
-            put("mode", mode.name)
             put("active", startDir?.name)
             put("engine", s.engine.name)
             put("pair", "${s.theirLang}<>${s.myLang}")
@@ -243,6 +270,8 @@ class TranslatorEngine(private val app: Context) {
             put("speakMic", s.speakMic.name)
         }
         watchNetwork()
+        if (viaAccount) watchBalance()
+        echoMutedMs = 0; echoMutedSpeechMs = 0; turnHolds = 0
         newLegs.values.forEach { it.session.start() }
     }
 
@@ -298,6 +327,26 @@ class TranslatorEngine(private val app: Context) {
             connectivity.registerDefaultNetworkCallback(cb)
             netWatch = cb
         }.onFailure { EventLog.log("net", "watch failed: $it") }
+    }
+
+    /** Tài khoản trả theo phút: báo mức dùng mỗi [USAGE_REPORT_MS] (số cộng dồn) và dừng khi máy chủ báo hết phút. */
+    private fun watchBalance() {
+        billingJob?.cancel()
+        billingJob = scope.launch {
+            launch {
+                account.balance.drop(1).collect { bal ->
+                    if (bal != null && bal <= 0 && _state.value.running) {
+                        EventLog.log("engine", "balance exhausted")
+                        stop()
+                        fail(app.getString(R.string.aerr_no_balance))
+                    }
+                }
+            }
+            while (true) {
+                delay(USAGE_REPORT_MS)
+                legs.values.filter { it.usage.audioIn > 0 }.forEach { reportUsage(it) }
+            }
+        }
     }
 
     private fun unwatchNetwork() {
@@ -357,6 +406,7 @@ class TranslatorEngine(private val app: Context) {
             newMic.start()
             mic = newMic
             micChoice = choice
+            btMicInUse = usesBtMic(choice)
             true
         } catch (e: Exception) {
             releaseRouting()
@@ -381,15 +431,19 @@ class TranslatorEngine(private val app: Context) {
         current = null
         val old = legs
         legs = emptyMap()
+        btMicInUse = false
         active = null
         costBase += old.values.sumOf { it.usage.usd }
         unwatchNetwork()
+        billingJob?.cancel()
+        billingJob = null
         EventLog.log(
             "engine",
             "stop " + old.values.joinToString("; ") {
                 "${it.dir} tokens in=${it.usage.audioIn} out=${it.usage.audioOut} text=${it.usage.textOut}"
             } + "; cost=" + String.format(Locale.US, "%.4f", old.values.sumOf { it.usage.usd }) +
-                " USD; blocked=${droppedMs.get() / 1000} s",
+                " USD; blocked=${droppedMs.get() / 1000} s; echo-muted=${echoMutedMs / 1000} s " +
+                "(speech ${echoMutedSpeechMs / 1000} s); turn-holds=$turnHolds",
         )
         rec?.event("engine", "stop")
         rec = null
@@ -399,23 +453,24 @@ class TranslatorEngine(private val app: Context) {
                 hearing = false, recording = false,
             )
         }
+        val signedIn = account.session.value != null
         old.values.forEach { leg ->
             scope.launch {
                 leg.session.finish() // lấy nốt bản dịch của câu cuối
                 leg.player.closeWhenDrained()
+                if (signedIn && leg.usage.audioIn > 0) reportUsage(leg)
             }
         }
     }
 
     /**
-     * Đổi chiều đang nói khi đang chạy. Tab Nghe: THEM = Nghe, ME = Nói (không nhận null).
-     * Hội thoại: null = tạm ngưng thu. Nếu chiều mới dùng micro khác thì mở lại micro.
+     * Đổi chiều đang nói khi đang chạy: THEM = Nghe, ME = Nói (null bị bỏ qua).
+     * Nếu chiều mới dùng micro khác thì mở lại micro.
      */
     @Synchronized
     fun setActive(direction: Direction?) {
         if (!_state.value.running) return
-        val mode = _state.value.mode
-        if (mode == Mode.LISTEN && direction == null) return
+        if (direction == null) return
         val previous = active
         if (previous == direction) return
         previous?.let { legs[it] }?.session?.endUtterance(true)
@@ -425,7 +480,7 @@ class TranslatorEngine(private val app: Context) {
         gate?.reset()
         val s = current
         if (direction != null && s != null) {
-            val want = micFor(s, mode, direction)
+            val want = micFor(s, direction)
             if (want != micChoice || mic == null) {
                 closeMic()
                 if (!openMic(want)) fail(app.getString(R.string.err_mic_open))
@@ -439,7 +494,13 @@ class TranslatorEngine(private val app: Context) {
         val current = legs
         if (active == null) return
         // Chống vọng: bản dịch đang phát ra loa ngoài thì không gửi mic (kẻo dịch lại chính nó).
-        if (current.values.any { it.player.isPlaying && it.player.audibleToMic }) return
+        // Micro tai nghe Bluetooth gần như không thu tiếng loa điện thoại (và cổng ngôn ngữ vẫn chặn tiếng đích),
+        // nên không tắt: trước đây nói dài qua micro Bose bị mất lời mỗi khi loa đọc bản dịch đoạn trước.
+        if (!btMicInUse && current.values.any { it.player.isPlaying && it.player.audibleToMic }) {
+            echoMutedMs += 100
+            if (SystemClock.elapsedRealtime() - (mic?.lastSpeech ?: 0) < 300) echoMutedSpeechMs += 100
+            return
+        }
         gate?.chunk(chunk) ?: onMic(chunk)
     }
 
@@ -447,6 +508,15 @@ class TranslatorEngine(private val app: Context) {
         val leg = legs[active ?: return] ?: return
         leg.session.sendAudio(chunk)
     }
+
+    private fun sessionText(msg: QwenSession.Msg, vararg args: Any): String = app.getString(
+        when (msg) {
+            QwenSession.Msg.SERVER_CLOSED -> R.string.err_server_closed
+            QwenSession.Msg.KEY_REJECTED -> R.string.err_key_rejected
+            QwenSession.Msg.CONNECT -> R.string.err_connect
+        },
+        *args,
+    )
 
     private fun inputs() = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
 
@@ -509,6 +579,17 @@ class TranslatorEngine(private val app: Context) {
     private fun matches(e: Entry, sourceId: String?, transId: String?) =
         (sourceId != null && e.sourceId == sourceId) || (transId != null && e.transId == transId)
 
+    /** Báo mức dùng của một chiều về máy chủ expanda: chỉ số liệu, không có nội dung. Giây âm thanh ước từ token (7 token/s). */
+    private fun reportUsage(leg: Leg) = account.reportUsage(buildJsonObject {
+        put("session_id", leg.reportId)
+        put("direction", leg.dir.name)
+        put("seconds_open", (SystemClock.elapsedRealtime() - leg.startedAt) / 1000.0)
+        put("audio_seconds_sent", leg.usage.audioIn / 7.0)
+        put("input_audio_tokens", leg.usage.audioIn)
+        put("output_audio_tokens", leg.usage.audioOut)
+        put("output_text_tokens", leg.usage.textOut)
+    })
+
     /** [source]: ngôn ngữ người nói ở chiều này (dự kiến), [target]: ngôn ngữ dịch ra. */
     private inner class Leg(
         glossary: Glossary, val dir: Direction, s: AppSettings, val source: String, val target: String,
@@ -519,9 +600,44 @@ class TranslatorEngine(private val app: Context) {
         @Volatile var usage = Usage()
         /** Tên chiều trong nhật ký, vd. "THEM zh>vi". */
         val name = "$dir $source>$target"
+        val startedAt = SystemClock.elapsedRealtime()
+        /** Mã phiên gửi máy chủ: mọi lần báo mức dùng của chiều này cùng một mã (số cộng dồn). */
+        val reportId = UUID.randomUUID().toString()
+
+        /**
+         * Chiều Nói phát ra loa: giữ bản dịch tới khi tôi ngừng nói [TURN_GAP_MS] rồi mới đọc (như phiên dịch viên),
+         * để loa không đọc chen lúc tôi còn nói — micro điện thoại bị tắt khi loa phát nên phần nói chen sẽ mất.
+         * Giữ tối đa [TURN_MAX_HOLD_MS] để người nói liền một mạch vẫn nghe được bản dịch.
+         */
+        private val waitTurn = dir == Direction.ME && toSpeaker
+        private val turnQueue = ArrayList<ByteArray>()
+        private var turnSince = 0L
+        private var turnTimer: Job? = null
+
+        private fun out(pcm: ByteArray) {
+            if (!waitTurn) return player.play(pcm)
+            synchronized(turnQueue) {
+                if (turnQueue.isEmpty() && !meSpeaking()) return player.play(pcm)
+                if (turnQueue.isEmpty()) {
+                    turnSince = SystemClock.elapsedRealtime()
+                    turnHolds++
+                }
+                turnQueue += pcm
+                if (turnTimer?.isActive != true) turnTimer = scope.launch {
+                    while (true) {
+                        delay(100)
+                        val waited = SystemClock.elapsedRealtime() - turnSince
+                        if (!meSpeaking() || waited >= TURN_MAX_HOLD_MS || !isCurrentLeg()) break
+                    }
+                    synchronized(turnQueue) { turnQueue.forEach(player::play); turnQueue.clear() }
+                }
+            }
+        }
+
+        private fun isCurrentLeg() = legs[dir] === this
         val rec = this@TranslatorEngine.rec
         val session = QwenSession(
-            name, { id, args -> app.getString(id, *args) }, http, s.realtimeUrl(), s.apiKey,
+            name, ::sessionText, OkHttpWs(http), auth,
             SessionConfig(
                 targetLang = target,
                 voice = if (chat) s.audioVoice else s.voice,
@@ -531,7 +647,7 @@ class TranslatorEngine(private val app: Context) {
                 domain = glossary.domain(s.domain).description,
                 formal = s.style == Style.FORMAL,
             ),
-            scope, this,
+            scope, this, clock = SystemClock::elapsedRealtime,
         )
 
         private val isCurrent get() = legs[dir] === this
@@ -551,9 +667,9 @@ class TranslatorEngine(private val app: Context) {
             if (held.isEmpty()) return@synchronized
             when (filter?.blocked(heldId)) {
                 true -> held.clear()
-                false -> { held.forEach(player::play); held.clear() }
+                false -> { held.forEach(::out); held.clear() }
                 null -> if (force || SystemClock.elapsedRealtime() - heldSince >= HOLD_MS) {
-                    held.forEach(player::play)
+                    held.forEach(::out)
                     held.clear()
                 }
             }
@@ -607,14 +723,14 @@ class TranslatorEngine(private val app: Context) {
 
         override fun onAudio(itemId: String?, pcm24k: ByteArray) {
             rec?.audio(name, itemId ?: lastTransId)
-            val f = filter ?: return player.play(pcm24k)
+            val f = filter ?: return out(pcm24k)
             var startTimer = false
             synchronized(this) {
                 val id = itemId ?: lastTransId
                 if (held.isNotEmpty() && id != heldId) releaseHeld(force = true) // bản dịch mới: xử lý nốt cái cũ
                 when (f.blocked(id)) {
                     true -> held.clear()
-                    false -> { held.forEach(player::play); held.clear(); player.play(pcm24k) }
+                    false -> { held.forEach(::out); held.clear(); out(pcm24k) }
                     null -> {
                         if (held.isEmpty()) {
                             heldId = id
@@ -636,6 +752,12 @@ class TranslatorEngine(private val app: Context) {
 
         override fun onError(message: String, fatal: Boolean) {
             if (!isCurrent) return
+            // Chiều mở sẵn đang không dùng: chỉ ghi nhật ký. Chuyển sang chiều đó thì chấm trạng thái của nó cho biết
+            // có đang nối lại không. Lỗi chặn hẳn (key bị từ chối) thì vẫn báo.
+            if (!fatal && active.let { it != null && it != dir }) {
+                EventLog.log("$dir", "error not shown (direction not in use): $message")
+                return
+            }
             EventLog.log("$dir", "error shown: $message")
             shownError = message.takeUnless { fatal }
             _state.update { it.copy(error = message) }

@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.etranslator.Direction
 import app.etranslator.Entry
-import app.etranslator.Mode
 import app.etranslator.UiState
 import app.etranslator.data.AppSettings
 import app.etranslator.data.Glossary
@@ -26,6 +25,12 @@ import app.etranslator.qwen.Link
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Before
+import app.etranslator.account.Billing
+import app.etranslator.account.LedgerItem
+import app.etranslator.account.Order
+import app.etranslator.account.Pack
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -73,6 +78,44 @@ class ScreenshotTest {
     }
 
     @Test
+    fun login() = both("10-dang-nhap") { Auth(AuthStep.LOGIN, AuthFields(login = "hiep")) }
+
+    @Test
+    fun register() = both("11-dang-ky") {
+        Auth(AuthStep.REGISTER, AuthFields(username = "hiep", email = "hiep@example.com", password = "matkhau123"),
+            error = "Tên đăng nhập này đã có người dùng.")
+    }
+
+    @Test
+    fun verify() = both("12-xac-minh") { Auth(AuthStep.VERIFY, AuthFields(email = "hiep@example.com", code = "1234"), resendIn = 42) }
+
+    @Test
+    fun billing() = both("13-goi-phut") {
+        ExpandaTheme {
+            androidx.compose.foundation.layout.Column(
+                androidx.compose.ui.Modifier.padding(16.dp),
+            ) {
+                BillingContent(
+                    billing = Billing(
+                        balanceSeconds = 437.0, trialMinutes = 10,
+                        packs = listOf(Pack("p30", 30, 49000), Pack("p120", 120, 169000), Pack("p300", 300, 389000)),
+                        orders = listOf(Order("XP3F9A21", 120, 169000, "pending", 1765200000)),
+                        ledger = listOf(LedgerItem("usage", 1765200000, -163.0, 0), LedgerItem("trial", 1765100000, 600.0, 0)),
+                        transferEnabled = true,
+                    ),
+                    busy = false, error = null, onRefresh = {}, onBuy = {},
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun Auth(step: AuthStep, fields: AuthFields, error: String? = null, resendIn: Int = 0) = AuthContent(
+        step = step, fields = fields, onFields = {}, busy = false, error = error, resendIn = resendIn, onGo = {},
+        onLogin = {}, onRegister = {}, onVerify = {}, onSendCode = {}, onReset = {},
+    )
+
+    @Test
     fun translateIdle() = both("1-dich-dang-dung") { Translate(UiState()) }
 
     @Test
@@ -90,7 +133,7 @@ class ScreenshotTest {
     /** Bản tiếng Anh và tiếng Trung của màn Dịch: kiểm tra bố cục với chuỗi dài/ngắn hơn tiếng Việt. */
     @Test
     @Config(qualifiers = "en-w411dp-h891dp-420dpi")
-    fun translateEnglish() = both("7-dich-tieng-anh") { Translate(UiState(mode = Mode.CONVERSATION)) }
+    fun translateEnglish() = both("7-dich-tieng-anh") { Translate(UiState()) }
 
     @Test
     @Config(qualifiers = "zh-rCN-w411dp-h891dp-420dpi")
@@ -120,7 +163,7 @@ class ScreenshotTest {
     fun conversation() = both("4-hoi-thoai") {
         Translate(
             UiState(
-                mode = Mode.CONVERSATION, running = true, active = Direction.ME, entries = meeting.take(3), hearing = true,
+                running = true, active = Direction.ME, entries = meeting.take(3), hearing = true,
                 links = mapOf(Direction.THEM to Link.READY, Direction.ME to Link.CONNECTING),
             ),
             s = settings.copy(textSize = TextSize.LARGE),
@@ -155,7 +198,18 @@ class ScreenshotTest {
             s = settings, onChange = {}, domains = domains,
             uiLanguages = listOf("" to "Theo hệ thống") + UiLanguage.OPTIONS, uiLang = "vi", onUiLang = {},
             theme = ThemeMode.SYSTEM, onTheme = {},
-            onOpenGlossary = {}, onClose = {}, onSave = {},
+            onOpenGlossary = {}, onClose = {}, initialPage = SettingsPage.AUDIO,
+        )
+    }
+
+    @Test
+    fun settingsHome() = both("5a-cai-dat-muc") {
+        SettingsContent(
+            s = settings, onChange = {}, domains = domains,
+            uiLanguages = listOf("" to "Theo hệ thống") + UiLanguage.OPTIONS, uiLang = "vi", onUiLang = {},
+            theme = ThemeMode.SYSTEM, onTheme = {}, onOpenGlossary = {}, onClose = {}, signedIn = true,
+            accountSummary = "hiep · hiep@example.com", billingSummary = "Còn 7,3 phút",
+            accountPage = {}, billingPage = {},
         )
     }
 

@@ -1,4 +1,4 @@
-# EXPanda: kế hoạch lên Google Play và App Store
+# expanda: kế hoạch lên Google Play và App Store
 
 Phiên bản 0.1 (06/12/2026). Ghi lại phân tích và quyết định trong buổi thảo luận ngày 06/12/2026. Đây là kế hoạch; chưa làm bước nào.
 Tài liệu liên quan: [relay](../architecture/relay.md), [mô hình kinh doanh](business-model.md), [mô hình kiểm soát](control-model.md).
@@ -13,7 +13,7 @@ Tài liệu liên quan: [relay](../architecture/relay.md), [mô hình kinh doanh
 |---|---|
 | Đã đạt | `targetSdk 36` (Play bắt buộc từ 31/08/2026); thư viện native căn trang 16 KB; foreground service đã khai báo loại `microphone` |
 | Còn thiếu | Ký bản phát hành và build AAB; màn xin đồng ý gửi âm thanh; chính sách quyền riêng tư; toàn bộ phần tài khoản và thanh toán |
-| Cần chốt sớm | `applicationId` hiện là `app.etranslator` và không đổi được sau khi phát hành. Tên dự án đã đổi thành EXPanda, nên phải chốt mã định danh mới trước lần phát hành đầu |
+| Cần chốt sớm | `applicationId` hiện là `app.etranslator` và không đổi được sau khi phát hành. Tên dự án đã đổi thành expanda, nên phải chốt mã định danh mới trước lần phát hành đầu |
 
 ## 3. Quyết định đã chốt
 
@@ -77,7 +77,7 @@ Cả hai chợ đều cần mã D-U-N-S của công ty. Đây là việc chờ l
 - Lấy D-U-N-S và mở hai tài khoản developer dạng tổ chức.
 - Tạo máy chủ Singapore kèm địa chỉ IP loại Pro trên tài khoản Alibaba.
 - Xin nâng hạn mức trước khi mở công khai.
-- Tra cứu nhãn hiệu EXPanda (xem [tra cứu tên](../brand/naming.md)).
+- Tra cứu nhãn hiệu expanda (xem [tra cứu tên](../brand/naming.md)).
 
 ## 10. Nguồn
 

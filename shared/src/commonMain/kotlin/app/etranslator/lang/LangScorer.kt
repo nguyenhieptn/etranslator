@@ -25,7 +25,7 @@ class LidVoter(
 )
 
 /** PCM16 little-endian -> mẫu float trong [-1, 1). */
-internal fun pcm16ToFloat(pcm: List<ByteArray>): FloatArray {
+fun pcm16ToFloat(pcm: List<ByteArray>): FloatArray {
     val out = FloatArray(pcm.sumOf { it.size } / 2)
     var k = 0
     for (b in pcm) {

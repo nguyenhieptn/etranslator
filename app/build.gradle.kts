@@ -53,6 +53,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":shared"))
     // Mô hình trên máy: Whisper tiny (lang/WhisperLid) và Silero VAD (audio/SpeechDetector).
     // Không dùng chung với thư viện nào khác kèm libonnxruntime.so riêng (vd. sherpa-onnx): hai bản cùng tên không nạp chung
     // được, và JNI của mỗi bản đòi ký hiệu gắn đúng phiên bản của nó (OrtGetApiBase@VERS_1.28.0).
@@ -70,6 +71,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended") // biểu tượng các mục Cài đặt; R8 bỏ phần không dùng
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")

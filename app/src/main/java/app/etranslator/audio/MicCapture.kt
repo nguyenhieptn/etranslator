@@ -88,6 +88,7 @@ class MicCapture(
                     val now = SystemClock.elapsedRealtime()
                     if (speech) {
                         lastSpeechAt = now
+                        lastSpeech = now
                         speechChunks++
                     }
                     if (now - lastSpeechAt <= hangoverMs) {
@@ -114,6 +115,10 @@ class MicCapture(
             }
         }
     }
+
+    /** Lần cuối VAD nghe thấy tiếng nói (elapsedRealtime, ms); 0 = chưa. Không bật VAD thì luôn 0. */
+    @Volatile var lastSpeech = 0L
+        private set
 
     /** Dừng và chờ luồng thu nhả micro (tối đa ~0,5 s) để có thể mở micro khác ngay sau đó. */
     fun stop() {

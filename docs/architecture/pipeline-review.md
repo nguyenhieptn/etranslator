@@ -1,4 +1,4 @@
-# EXPanda: phản biện kiến trúc bốn bước và ý tưởng mới
+# expanda: phản biện kiến trúc bốn bước và ý tưởng mới
 
 Phiên bản 0.1 (06/12/2026). Phản biện [pipeline.md](pipeline.md). Chưa có gì ở đây được chốt; `pipeline.md` chưa sửa theo tài liệu này.
 Các nhận định về mã hiện tại đã đối chiếu với repo ngày 06/12/2026. Mọi ý tưởng đều chưa thử.
@@ -58,7 +58,7 @@ Năm ý tưởng đáng làm nhất:
 ### 2.5 Chống vọng làm mất lời nói chen
 
 - **Thực tế trong mã:** khi bản dịch đang phát ra loa và micro nghe được loa, app không gửi gì (`TranslatorEngine`, đoạn chống vọng).
-- **Hệ quả:** ở chế độ Hội thoại và màn Đối diện, người đối diện nói chen lúc loa đang đọc thì lời họ mất. Không ai biết.
+- **Hệ quả:** khi nút Nói phát ra loa ngoài và ở màn Đối diện, người đối diện nói chen lúc loa đang đọc thì lời họ mất. Không ai biết.
 - Pipeline ghi "chống vọng: đã có" ở bước ①, nên rủi ro này bị che. Cách xử lý ở mục 3.4.
 
 ### 2.6 "Bỏ" là quyết định nguy hiểm nhất nhưng gần như không lấy lại được
@@ -224,7 +224,7 @@ Phép đo T11 cho biết vấn đề lớn tới đâu: đếm số lần có ti
 | Phòng họp yên tĩnh, một người nói | Ngưỡng nhận tiếng nói nhạy hơn; ưu tiên chế độ Nghe; tắt khử ồn |
 | Chợ, đường phố, nhà hàng | Gợi ý khóa người nói; bật khử ồn cho bộ phân loại; ưu tiên câu nhanh; loa to hơn |
 | Hội chợ, sự kiện đông người nói tiếng Trung | Gợi ý khóa người nói ngay từ đầu |
-| Trên xe, taxi | Ưu tiên Hội thoại hoặc Đối diện; tính tới mạng chập chờn |
+| Trên xe, taxi | Ưu tiên Nói/Nghe không tai nghe hoặc Đối diện; tính tới mạng chập chờn |
 | Có tivi hoặc nhạc | Bỏ qua lời nói phát ra từ loa thiết bị khác |
 
 **Câu hỏi để suy nghĩ tiếp:**

@@ -74,8 +74,7 @@ data class AppSettings(
     val hideSameLang: Boolean = true,
     val micSource: MicSource = MicSource.PHONE,
     val output: Output = Output.HEADPHONE,
-    val meToSpeaker: Boolean = true,
-    /** Nút "Nói" ở tab Nghe: micro thu tiếng tôi và nơi phát bản dịch cho người đối diện. */
+    /** Nút "Nói": micro thu tiếng tôi và nơi phát bản dịch cho người đối diện. */
     val speakMic: MicSource = MicSource.HEADSET,
     val speakOutput: Output = Output.SPEAKER,
     val engine: Engine = Engine.LIVE_TRANSLATE,
@@ -92,9 +91,6 @@ data class AppSettings(
     val apiKey: String get() = if (engine == Engine.AUDIO_REALTIME) audioKey else liveKey
 
     /** URL tùy chỉnh > URL theo Workspace ID > host dashscope chung của region. */
-    /** Chiều [me]=true (tôi nói) hay false (họ nói) có phát ra loa ngoài không. */
-    fun toSpeaker(me: Boolean) = output == Output.SPEAKER || (me && meToSpeaker)
-
     fun realtimeUrl(): String {
         val audio = engine == Engine.AUDIO_REALTIME
         val base = customUrl.trim().ifEmpty {
@@ -141,7 +137,6 @@ class SettingsStore(context: Context) {
             hideSameLang = prefs.getBoolean("hide_same_lang", d.hideSameLang),
             micSource = runCatching { MicSource.valueOf(prefs.getString("mic_source", null)!!) }.getOrDefault(d.micSource),
             output = runCatching { Output.valueOf(prefs.getString("output", null)!!) }.getOrDefault(d.output),
-            meToSpeaker = prefs.getBoolean("me_to_speaker", d.meToSpeaker),
             speakMic = runCatching { MicSource.valueOf(prefs.getString("speak_mic", null)!!) }.getOrDefault(d.speakMic),
             speakOutput = runCatching { Output.valueOf(prefs.getString("speak_output", null)!!) }.getOrDefault(d.speakOutput),
             engine = runCatching { Engine.valueOf(prefs.getString("engine", null)!!) }.getOrDefault(d.engine),
@@ -176,7 +171,6 @@ class SettingsStore(context: Context) {
             .putBoolean("hide_same_lang", s.hideSameLang)
             .putString("mic_source", s.micSource.name)
             .putString("output", s.output.name)
-            .putBoolean("me_to_speaker", s.meToSpeaker)
             .putString("speak_mic", s.speakMic.name)
             .putString("speak_output", s.speakOutput.name)
             .putString("engine", s.engine.name)
@@ -191,7 +185,7 @@ class SettingsStore(context: Context) {
 }
 
 /** Mã hóa API key bằng khóa AES-GCM nằm trong Android Keystore (khóa không rời khỏi thiết bị). */
-private object KeyVault {
+internal object KeyVault {
     private const val ALIAS = "etranslator_api_key"
     private const val TRANSFORM = "AES/GCM/NoPadding"
 

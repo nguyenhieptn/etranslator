@@ -3,6 +3,22 @@
 package app.etranslator.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material3.ListItem
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +31,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import app.etranslator.account.Account
+import app.etranslator.account.ApiError
+import app.etranslator.account.text
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -52,12 +77,11 @@ import app.etranslator.data.langName
 import app.etranslator.diag.DebugRecorder
 
 /**
- * Cài đặt, mỗi nhóm một thẻ: Engine dịch (chọn engine đang dùng + cấu hình riêng của từng engine),
- * Ngôn ngữ & lĩnh vực, Micro & loa theo chế độ, Lọc & tiết kiệm, Hiển thị.
- * Thay đổi chỉ được lưu khi bấm Lưu (nút chính, ở góc trên bên phải).
+ * Cài đặt kiểu Android: trang đầu là danh sách mục (biểu tượng + tên + một dòng tóm tắt), chạm vào mở trang con.
+ * Thay đổi được lưu ngay (không có nút Lưu); engine đọc cài đặt khi bấm chạy.
  */
 @Composable
-fun SettingsScreen(store: SettingsStore, onClose: () -> Unit) {
+fun SettingsScreen(store: SettingsStore, account: Account, onClose: () -> Unit) {
     val context = LocalContext.current
     var s by remember { mutableStateOf(store.load()) }
     var glossaryOpen by rememberSaveable { mutableStateOf(false) }
@@ -66,6 +90,7 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit) {
     val uiTheme = remember { UiTheme(context) }
     var theme by rememberSaveable { mutableStateOf(uiTheme.current()) }
     var debugStats by remember { mutableStateOf(DebugRecorder.stats(context)) }
+    val update: (AppSettings) -> Unit = { s = it; store.save(it) }
 
     if (glossaryOpen) {
         BackHandler { glossaryOpen = false }
@@ -74,21 +99,30 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit) {
             selected = s.domain,
             myLang = s.myLang,
             theirLang = s.theirLang,
-            onSelect = { s = s.copy(domain = it) },
+            onSelect = { update(s.copy(domain = it)) },
             onClose = { glossaryOpen = false },
         )
         return
     }
 
+    val session by account.session.collectAsState()
+    val balance by account.balance.collectAsState()
+    val domains = remember { GlossaryStore(context).load().domains.map { it.id to domainLabel(context, it) } }
     SettingsContent(
         s = s,
-        onChange = { s = it },
-        domains = remember { GlossaryStore(context).load().domains.map { it.id to domainLabel(context, it) } },
+        onChange = update,
+        signedIn = session != null,
+        accountSummary = session?.let { it.username?.let { u -> "$u · ${it.email}" } ?: it.email },
+        billingSummary = balance?.let { stringResource(R.string.bill_balance, formatMinutes(it)) },
+        accountPage = { AccountSection(account) },
+        billingPage = if (session != null) ({ BillingSection(account) }) else null,
+        domains = domains,
         uiLanguages = if (uiLanguage.supported) listOf("" to stringResource(R.string.ui_lang_system)) + UiLanguage.OPTIONS else emptyList(),
         uiLang = uiLang,
-        onUiLang = { uiLang = it },
+        // Đổi giao diện / ngôn ngữ áp dụng ngay (Activity dựng lại, trang đang mở được giữ).
+        onUiLang = { uiLang = it; uiLanguage.apply(it) },
         theme = theme,
-        onTheme = { theme = it },
+        onTheme = { theme = it; uiTheme.apply(it) },
         onOpenGlossary = { glossaryOpen = true },
         debugStats = debugStats,
         onClearDebug = {
@@ -96,17 +130,13 @@ fun SettingsScreen(store: SettingsStore, onClose: () -> Unit) {
             debugStats = 0 to 0L
         },
         onClose = onClose,
-        onSave = {
-            store.save(s)
-            onClose()
-            // Đổi giao diện hay ngôn ngữ làm Activity dựng lại: lưu cài đặt trước.
-            uiTheme.apply(theme)
-            uiLanguage.apply(uiLang)
-        },
     )
 }
 
-/** Phần vẽ của màn Cài đặt, không đụng tới nơi lưu (dựng được trong ScreenshotTest). */
+/** Các trang con của Cài đặt, theo thứ tự trên trang đầu. */
+enum class SettingsPage { ACCOUNT, BILLING, LANG, AUDIO, FILTER, DISPLAY, ENGINE, DEBUG }
+
+/** Phần vẽ của màn Cài đặt, không đụng tới nơi lưu (dựng được trong ScreenshotTest). [initialPage]: trang mở sẵn (ảnh chụp). */
 @Composable
 fun SettingsContent(
     s: AppSettings,
@@ -119,76 +149,150 @@ fun SettingsContent(
     onTheme: (ThemeMode) -> Unit,
     onOpenGlossary: () -> Unit,
     onClose: () -> Unit,
-    onSave: () -> Unit,
     /** Bản ghi gỡ lỗi đang có: số đoạn âm thanh và tổng dung lượng (byte). */
     debugStats: Pair<Int, Long> = 0 to 0L,
     onClearDebug: () -> Unit = {},
+    /** Đã đăng nhập tài khoản expanda: LiveTranslate lấy key từ máy chủ, không dùng key gõ tay. */
+    signedIn: Boolean = false,
+    accountSummary: String? = null,
+    billingSummary: String? = null,
+    /** Trang Tài khoản / Gói phút (cần [Account] nên do SettingsScreen dựng); null = không có mục đó. */
+    accountPage: (@Composable () -> Unit)? = null,
+    billingPage: (@Composable () -> Unit)? = null,
+    initialPage: SettingsPage? = null,
 ) {
+    var page by rememberSaveable { mutableStateOf(initialPage) }
+    if (page != null) BackHandler { page = null }
+    val title = page?.let { stringResource(it.title()) } ?: stringResource(R.string.settings)
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings)) },
+                title = { Text(title) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back_nosave))
+                    IconButton(onClick = { if (page != null) page = null else onClose() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
-                },
-                actions = {
-                    Button(onClick = onSave, modifier = Modifier.padding(end = 12.dp)) { Text(stringResource(R.string.action_save)) }
                 },
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            EngineSection(s, onChange)
-            LanguageSection(s, domains, onChange, onOpenGlossary)
-            AudioSection(s, onChange)
-            FilterSection(s, onChange)
-
-            SectionCard(stringResource(R.string.set_display)) {
-                Toggle(stringResource(R.string.show_source), stringResource(R.string.show_source_hint), s.showSource) { onChange(s.copy(showSource = it)) }
-                Toggle(stringResource(R.string.show_pinyin), stringResource(R.string.show_pinyin_hint), s.showPinyin) { onChange(s.copy(showPinyin = it)) }
-                Chips(stringResource(R.string.text_size), TextSize.entries.map { it to stringResource(it.label) }, s.textSize) {
-                    onChange(s.copy(textSize = it))
+        val p = page
+        if (p == null) {
+            Column(
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+            ) {
+                val ctx = LocalContext.current
+                val langSum = "${langName(ctx, s.myLang)} ⇄ ${langName(ctx, s.theirLang)} · " +
+                    (domains.firstOrNull { it.first == s.domain }?.second ?: s.domain)
+                if (accountPage != null) {
+                    PageRow(Icons.Outlined.AccountCircle, SettingsPage.ACCOUNT,
+                        accountSummary ?: stringResource(R.string.account_not_signed_in)) { page = it }
                 }
-                Chips(stringResource(R.string.theme), ThemeMode.entries.map { it to stringResource(it.label) }, theme, onTheme)
-                if (uiLanguages.isNotEmpty()) Chips(stringResource(R.string.ui_language), uiLanguages, uiLang, onUiLang)
-                Hint(stringResource(R.string.ui_lang_hint))
+                if (billingPage != null) {
+                    PageRow(Icons.Outlined.ShoppingCart, SettingsPage.BILLING, billingSummary ?: stringResource(R.string.sum_billing)) { page = it }
+                }
+                PageRow(Icons.Outlined.Translate, SettingsPage.LANG, langSum) { page = it }
+                PageRow(Icons.Outlined.Mic, SettingsPage.AUDIO, stringResource(R.string.sum_audio)) { page = it }
+                PageRow(Icons.Outlined.FilterAlt, SettingsPage.FILTER, stringResource(R.string.sum_filter)) { page = it }
+                PageRow(Icons.Outlined.Palette, SettingsPage.DISPLAY, stringResource(R.string.sum_display)) { page = it }
+                Text(
+                    stringResource(R.string.set_group_advanced),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 64.dp, top = 20.dp, bottom = 4.dp).semantics { heading() },
+                )
+                PageRow(Icons.Outlined.Memory, SettingsPage.ENGINE,
+                    (if (s.engine == Engine.AUDIO_REALTIME) "Audio Realtime" else "LiveTranslate") + " · " + stringResource(R.string.sum_engine)) { page = it }
+                PageRow(Icons.Outlined.BugReport, SettingsPage.DEBUG, stringResource(R.string.sum_debug)) { page = it }
             }
-            DebugSection(s, onChange, debugStats, onClearDebug)
+        } else {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CompositionLocalProvider(LocalShowSectionTitle provides false) {
+                    when (p) {
+                        SettingsPage.ACCOUNT -> accountPage?.invoke()
+                        SettingsPage.BILLING -> billingPage?.invoke()
+                        SettingsPage.LANG -> LanguageSection(s, domains, onChange, onOpenGlossary)
+                        SettingsPage.AUDIO -> AudioSection(s, onChange)
+                        SettingsPage.FILTER -> FilterSection(s, onChange)
+                        SettingsPage.DISPLAY -> DisplaySection(s, onChange, theme, onTheme, uiLanguages, uiLang, onUiLang)
+                        SettingsPage.ENGINE -> EngineSection(s, signedIn, onChange)
+                        SettingsPage.DEBUG -> DebugSection(s, onChange, debugStats, onClearDebug)
+                    }
+                }
+            }
         }
     }
 }
 
+private fun SettingsPage.title() = when (this) {
+    SettingsPage.ACCOUNT -> R.string.set_account
+    SettingsPage.BILLING -> R.string.set_billing
+    SettingsPage.LANG -> R.string.set_lang
+    SettingsPage.AUDIO -> R.string.set_audio
+    SettingsPage.FILTER -> R.string.set_filter
+    SettingsPage.DISPLAY -> R.string.set_display
+    SettingsPage.ENGINE -> R.string.set_engine
+    SettingsPage.DEBUG -> R.string.set_debug
+}
+
+/** Một dòng của trang đầu: biểu tượng, tên mục, tóm tắt, mũi tên. */
 @Composable
-private fun EngineSection(s: AppSettings, onChange: (AppSettings) -> Unit) {
+private fun PageRow(icon: ImageVector, page: SettingsPage, summary: String, onOpen: (SettingsPage) -> Unit) {
+    ListItem(
+        headlineContent = { Text(stringResource(page.title())) },
+        supportingContent = { Text(summary, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        leadingContent = { Icon(icon, contentDescription = null, modifier = Modifier.padding(start = 8.dp)) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+        modifier = Modifier.clickable { onOpen(page) },
+    )
+}
+
+@Composable
+private fun DisplaySection(
+    s: AppSettings, onChange: (AppSettings) -> Unit, theme: ThemeMode, onTheme: (ThemeMode) -> Unit,
+    uiLanguages: List<Pair<String, String>>, uiLang: String, onUiLang: (String) -> Unit,
+) {
+    SectionCard(stringResource(R.string.set_display)) {
+        Toggle(stringResource(R.string.show_source), stringResource(R.string.show_source_hint), s.showSource) { onChange(s.copy(showSource = it)) }
+        Toggle(stringResource(R.string.show_pinyin), stringResource(R.string.show_pinyin_hint), s.showPinyin) { onChange(s.copy(showPinyin = it)) }
+        Chips(stringResource(R.string.text_size), TextSize.entries.map { it to stringResource(it.label) }, s.textSize) {
+            onChange(s.copy(textSize = it))
+        }
+        Chips(stringResource(R.string.theme), ThemeMode.entries.map { it to stringResource(it.label) }, theme, onTheme)
+        if (uiLanguages.isNotEmpty()) Chips(stringResource(R.string.ui_language), uiLanguages, uiLang, onUiLang)
+    }
+}
+
+@Composable
+private fun EngineSection(s: AppSettings, signedIn: Boolean, onChange: (AppSettings) -> Unit) {
     SectionCard(stringResource(R.string.set_engine)) {
         Chips(stringResource(R.string.set_engine_active), Engine.entries.map { it to stringResource(it.label) }, s.engine) {
             onChange(s.copy(engine = it))
         }
-        if (s.apiKey.isBlank()) Hint(stringResource(R.string.set_no_key))
+        if (s.apiKey.isBlank() && !(signedIn && s.engine == Engine.LIVE_TRANSLATE)) Hint(stringResource(R.string.set_no_key))
         HorizontalDivider()
         // Phần dưới chỉ để cấu hình; engine chạy là engine được chọn ở trên. Mặc định mở cấu hình của engine đang dùng.
         var tab by rememberSaveable { mutableStateOf(s.engine) }
         GroupTitle(stringResource(R.string.set_engine_config))
         Segmented(Engine.entries.map { it to it.shortLabel() }, tab, Modifier.fillMaxWidth()) { tab = it }
-        if (tab == Engine.LIVE_TRANSLATE) LiveTab(s, onChange) else AudioTab(s, onChange)
+        if (tab == Engine.LIVE_TRANSLATE) LiveTab(s, signedIn, onChange) else AudioTab(s, onChange)
     }
 }
 
 private fun Engine.shortLabel() = if (this == Engine.AUDIO_REALTIME) "Audio Realtime" else "LiveTranslate"
 
 @Composable
-private fun LiveTab(s: AppSettings, onChange: (AppSettings) -> Unit) {
+private fun LiveTab(s: AppSettings, signedIn: Boolean, onChange: (AppSettings) -> Unit) {
     Hint(stringResource(R.string.live_desc))
+    if (signedIn) Hint(stringResource(R.string.live_key_account))
     KeyField(stringResource(R.string.key_live), s.liveKey) { onChange(s.copy(liveKey = it)) }
     Chips(stringResource(R.string.region), Region.entries.map { it to stringResource(it.label) }, s.region) { onChange(s.copy(region = it)) }
     Field(stringResource(R.string.workspace), s.workspaceId, stringResource(R.string.workspace_hint)) {
@@ -249,12 +353,14 @@ private fun AudioSection(s: AppSettings, onChange: (AppSettings) -> Unit) {
         Chips(stringResource(R.string.mic), mics, s.speakMic) { onChange(s.copy(speakMic = it)) }
         Chips(stringResource(R.string.play_to), outs, s.speakOutput) { onChange(s.copy(speakOutput = it)) }
         HorizontalDivider()
-        GroupTitle(stringResource(R.string.audio_conv))
-        Toggle(
-            stringResource(R.string.me_to_speaker),
-            stringResource(R.string.me_to_speaker_hint),
-            s.meToSpeaker,
-        ) { onChange(s.copy(meToSpeaker = it)) }
+        // Không mang tai nghe (vd. hai người cầm chung điện thoại): cả hai chiều dùng micro điện thoại, phát ra loa.
+        OutlinedButton(
+            onClick = {
+                onChange(s.copy(micSource = MicSource.PHONE, output = Output.SPEAKER, speakMic = MicSource.PHONE, speakOutput = Output.SPEAKER))
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.audio_no_headset)) }
+        Hint(stringResource(R.string.audio_no_headset_hint))
         Hint(stringResource(R.string.bt_mic_hint))
     }
 }
@@ -329,4 +435,68 @@ private fun Advanced(content: @Composable () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Disclosure(stringResource(R.string.advanced), open) { open = !open }
     if (open) Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { content() }
+}
+
+/** Tài khoản expanda: ai đang đăng nhập, Đăng xuất, Xóa tài khoản (bắt buộc với Google Play và App Store). */
+@Composable
+private fun AccountSection(account: Account) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val session by account.session.collectAsState()
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    SectionCard(stringResource(R.string.set_account)) {
+        val who = session?.let { s -> s.username?.let { "$it · ${s.email}" } ?: s.email }
+        Text(
+            if (who != null) stringResource(R.string.account_signed_in, who) else stringResource(R.string.account_not_signed_in),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (session != null) {
+            OutlinedButton(onClick = { scope.launch { account.logout() } }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.account_logout))
+            }
+            TextButton(onClick = { deleting = true; error = null; password = "" }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.account_delete), color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) deleting = false },
+            title = { Text(stringResource(R.string.account_delete)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.account_delete_text))
+                    OutlinedTextField(
+                        value = password, onValueChange = { password = it },
+                        label = { Text(stringResource(R.string.auth_password)) },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            account.deleteAccount(password)
+                            deleting = false
+                        } catch (e: ApiError) {
+                            error = e.text(context)
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.account_delete_confirm), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { deleting = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
 }

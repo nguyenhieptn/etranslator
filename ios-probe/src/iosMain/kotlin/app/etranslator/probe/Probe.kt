@@ -238,7 +238,7 @@ class Probe {
             return
         }
         if (!micPermission()) {
-            fail("Chưa cho phép micro: Cài đặt > EXPanda Probe > Micro")
+            fail("Chưa cho phép micro: Cài đặt > expanda Probe > Micro")
             return
         }
         if (!audio.start(r)) {

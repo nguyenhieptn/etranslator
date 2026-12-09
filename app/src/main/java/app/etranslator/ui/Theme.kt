@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Bảng màu EXPanda (docs/brand/brand-identity.md, mục 4 và 8). Thương hiệu chỉ có đen và trắng;
+ * Bảng màu expanda (docs/brand/brand-identity.md, mục 4 và 8). Thương hiệu chỉ có đen và trắng;
  * thang xám chỉ để phân cấp giao diện. Không dùng màu động theo hình nền của Android.
  */
 object Brand {

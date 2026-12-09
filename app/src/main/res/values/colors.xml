@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Màu thương hiệu EXPanda dùng ngoài Compose (icon, nền cửa sổ lúc khởi động). Bảng màu đầy đủ: ui/Theme.kt. -->
+<!-- Màu thương hiệu expanda dùng ngoài Compose (icon, nền cửa sổ lúc khởi động). Bảng màu đầy đủ: ui/Theme.kt. -->
 <resources>
     <color name="ink">#0E0E10</color>
     <color name="paper">#F6F5F2</color>

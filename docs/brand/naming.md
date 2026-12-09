@@ -1,11 +1,11 @@
-# EXPanda: tra cứu tên
+# expanda: tra cứu tên
 
 Phiên bản 0.1 (06/12/2026). Ghi lại kết quả tra cứu trong buổi thảo luận ngày 06/12/2026. Mọi kết quả đều là tra qua web, **không phải tra ở cơ sở dữ liệu nhãn hiệu chính thức**.
 Tài liệu liên quan: [nhận diện thương hiệu](brand-identity.md).
 
 ## 1. Quyết định
 
-Tên dự án là **EXPanda** (chủ dự án chốt ngày 06/12/2026). Tên chưa được tra cứu chính thức và chưa nộp đơn.
+Tên dự án là **expanda** (chủ dự án chốt ngày 06/12/2026). Tên chưa được tra cứu chính thức và chưa nộp đơn.
 
 ## 2. Vì sao không dùng ePanda
 
@@ -28,8 +28,8 @@ Chữ "Panda" được đăng ký rất nhiều, theo từng nhóm hàng và t�
 ## 4. Rủi ro còn lại
 
 - **Tên vẫn chứa trọn chữ PANDA:** Panda Security vẫn có thể phản đối. Rủi ro thấp hơn ePanda vì người đọc hiểu là "expand".
-- **Cách viết:** tôi từng khuyên viết "Expanda" để chữ Panda không nổi lên. Chủ dự án chọn "EXPanda". Tài liệu nhận diện vì thế quy định cụm chữ hoa là EXP, không tách "EX Panda", không gọi tắt "Panda".
-- **Tên không gợi ý phiên dịch:** cần kèm dòng mô tả, ví dụ "EXPanda: Phiên dịch trực tiếp".
+- **Cách viết:** chủ dự án chọn "expanda" ngày 06/12/2026, rồi đổi sang **expanda** (toàn chữ thường) ngày 08/12/2026. Viết thường đều cả chữ cũng giúp chữ "panda" không nổi lên riêng.
+- **Tên không gợi ý phiên dịch:** cần kèm dòng mô tả, ví dụ "expanda: Phiên dịch trực tiếp".
 - **Tên tiếng Trung:** nên đặt riêng và tránh chữ 熊猫.
 - **Ra quốc tế:** "expanda" là một dạng động từ thông dụng trong tiếng Tây Ban Nha và Bồ Đào Nha, nên tính phân biệt ở các nước đó yếu. Với Việt Nam và Trung Quốc thì không sao.
 

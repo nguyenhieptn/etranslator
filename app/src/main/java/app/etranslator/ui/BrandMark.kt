@@ -50,7 +50,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Bong bóng thoại theo mảng mắt của logo (docs/brand/logo-guide.md, mục 2): khối bo tròn có một đuôi nhỏ
+ * Bong bóng thoại theo mặt-bong-bóng của logo (docs/brand/logo-guide.md, mục 2): khối bo tròn có một đuôi nhỏ
  * chĩa xuống và ra ngoài, về phía người đang nói. Đuôi bên trái = lời của họ; [tailAtEnd] = bên phải = lời của tôi.
  * Đuôi thò xuống dưới thân bong bóng một đoạn [tail]: nội dung bên trong phải chừa thêm chừng đó ở đáy.
  */
@@ -109,14 +109,15 @@ class BubbleShape(private val radius: Dp, private val tail: Dp, private val tail
 
 /**
  * Logo ngang. Nền sáng: biểu tượng đen và chữ đen. Nền tối: biểu tượng nằm trong ô trắng, chữ trắng
- * (không đảo biểu tượng thành khối trắng, mặt gấu sẽ thành âm bản).
- * Tỉ lệ theo logo-guide.md mục 4: biểu tượng cao 1,6 lần chữ hoa, khe giữa hai phần bằng 0,35 lần chữ hoa.
+ * (không đảo biểu tượng thành hình trắng, mặt gấu sẽ thành âm bản).
+ * Tỉ lệ theo logo-guide.md mục 4: biểu tượng cao 1,8 lần nét lên của chữ (chữ d), khe bằng 0,19 lần biểu tượng.
+ * Khung chữ cao 52 (nét lên 40 + nét xuống 12) và tâm vùng chữ thường trùng tâm khung, nên canh giữa theo dọc là đúng.
  */
 @Composable
 fun Lockup(modifier: Modifier = Modifier, symbolSize: Dp = 30.dp) {
     val colors = MaterialTheme.colorScheme
     val name = stringResource(R.string.app_name)
-    val cap = symbolSize / 1.6f
+    val ascender = symbolSize / 1.8f
     val symbol = painterResource(R.drawable.ic_expanda_symbol)
     val wordmark = painterResource(R.drawable.ic_expanda_wordmark)
     Row(
@@ -127,14 +128,14 @@ fun Lockup(modifier: Modifier = Modifier, symbolSize: Dp = 30.dp) {
             Box(
                 Modifier.size(symbolSize).background(Brand.White, RoundedCornerShape(symbolSize * 0.22f)),
                 contentAlignment = Alignment.Center,
-            ) { Image(symbol, contentDescription = null, Modifier.size(symbolSize * 0.70f)) }
+            ) { Image(symbol, contentDescription = null, Modifier.size(symbolSize * 0.72f)) }
         } else {
             Image(symbol, contentDescription = null, Modifier.size(symbolSize))
         }
-        Spacer(Modifier.width(cap * 0.35f))
+        Spacer(Modifier.width(symbolSize * 0.19f))
         Image(
             wordmark, contentDescription = null,
-            Modifier.height(cap).aspectRatio(wordmark.intrinsicSize.width / wordmark.intrinsicSize.height),
+            Modifier.height(ascender * 1.3f).aspectRatio(wordmark.intrinsicSize.width / wordmark.intrinsicSize.height),
             colorFilter = ColorFilter.tint(colors.onBackground),
         )
     }

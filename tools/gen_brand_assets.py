@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sinh vector drawable Android của logo EXPanda từ docs/brand/gen_logo.py (một nguồn thông số duy nhất).
+"""Sinh vector drawable Android của logo expanda từ docs/brand/gen_logo.py (một nguồn thông số duy nhất).
 
     python3 tools/gen_brand_assets.py app/src/main/res
 
@@ -60,6 +60,8 @@ def convert(fragment, color):
         attrs = [f'android:pathData="{d}"']
         if a.get("fill", "none") != "none":
             attrs.append(f'android:fillColor="{color}"')
+            if a.get("fill-rule") == "evenodd":
+                attrs.append('android:fillType="evenOdd"')
         if "stroke" in a:
             attrs.append(f'android:strokeColor="{color}"')
             attrs.append(f'android:strokeWidth="{n(a["stroke-width"])}"')
@@ -100,13 +102,13 @@ def main():
     os.makedirs(out, exist_ok=True)
     wm, ww = logo.wordmark()
     files = {
-        # Biểu tượng năm khối đen: chỉ đặt trên nền sáng hoặc trong ô trắng, không đổi màu.
+        # Biểu tượng (mặt gấu là bong bóng thoại, lòng mặt khoét rỗng): đặt trên nền sáng hoặc trong ô trắng.
         "ic_expanda_symbol.xml": vector(96, 96, 96, 96, convert(logo.symbol(), INK)),
-        # Chữ EXPanda (vẽ bằng nét, không gõ bằng phông): app tô lại theo nền sáng/tối.
-        "ic_expanda_wordmark.xml": vector(ww / 2, logo.CAP_H / 2, ww, logo.CAP_H, convert(wm, INK)),
-        # Icon thích ứng: lưới 96 nằm trong ô 60 dp ở giữa khung 108 dp (vùng an toàn 66 dp). Cũng là lớp đơn sắc.
+        # Chữ expanda (chữ thường, vẽ bằng nét, không gõ bằng phông): app tô lại theo nền sáng/tối. Khung cao ASC + DESC.
+        "ic_expanda_wordmark.xml": vector(ww / 2, logo.WM_H / 2, ww, logo.WM_H, convert(wm, INK)),
+        # Icon thích ứng: lưới 96 thu 0,6 (57,6 dp) ở giữa khung 108 dp để mũi đuôi nằm trong vùng an toàn bán kính 33 dp. Cũng là lớp đơn sắc.
         "ic_launcher_fg.xml": vector(108, 108, 108, 108, convert(logo.symbol(), INK),
-                                     'android:translateX="24" android:translateY="24" android:scaleX="0.625" android:scaleY="0.625"'),
+                                     'android:translateX="25.2" android:translateY="25.2" android:scaleX="0.6" android:scaleY="0.6"'),
         # Icon thông báo: đơn sắc trắng trên nền trong suốt.
         "ic_stat_expanda.xml": vector(24, 24, 96, 96, convert(logo.symbol(), WHITE)),
     }

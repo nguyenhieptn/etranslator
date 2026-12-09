@@ -90,7 +90,7 @@ class QwenSessionTest {
     }
 
     private fun session() = QwenSession(
-        "TEST", { id, args -> "error#$id ${args.joinToString(" ")}" }, http, server.url("/realtime").toString(), "sk-test",
+        "TEST", { id, args -> "error#$id ${args.joinToString(" ")}" }, OkHttpWs(http), { QwenAuth(server.url("/realtime").toString(), "sk-test") },
         SessionConfig(targetLang = "vi", voice = "Tina", voiceClone = false), scope, listener, clock = { now.get() },
     )
 
@@ -114,7 +114,7 @@ class QwenSessionTest {
     }
 
     @Test
-    fun serverClosingAfter60sWithoutSpeechReconnectsAtOnceAndReplaysAudio() {
+    fun serverClosingWithoutSpeechReconnectsAtOnceAndReplaysAudio() {
         val first = FakeRealtime()
         val gate = CountDownLatch(1)
         val second = FakeRealtime(holdUpdated = gate)
@@ -127,7 +127,8 @@ class QwenSessionTest {
         s.sendAudio(chunk(2))
         awaitUntil(what = "first server got audio") { first.audio.size == 2 }
 
-        val reason = "no semantic result after merged audio exceeded 60s"
+        now.set(40_000) // server chỉ đóng kiểu này sau ≥30 s âm thanh
+        val reason = "no semantic result after merged audio exceeded 30s"
         first.socket!!.send("""{"type":"error","error":{"code":"InternalError","message":"$reason"}}""")
         first.socket!!.close(1011, reason)
         awaitUntil(what = "second connect") { connects() == 2 }
@@ -178,6 +179,51 @@ class QwenSessionTest {
         assertEquals(listOf(Link.CONNECTING, Link.RETRYING, Link.CONNECTING, Link.READY), links.map { it.first })
         assertTrue("phải chờ khoảng 1 s trước khi thử lại", (System.nanoTime() - t) / 1_000_000 >= 900)
         assertEquals(1, errors.size)
+        runBlocking { s.finish() }
+    }
+
+    /** Lý do thật trong nhật ký S25: server gửi `error` rồi đóng bằng 1007 cùng lý do. Không phải bị giới hạn kết nối. */
+    @Test
+    fun routine1007ClosesReconnectAtOnceWithoutError() {
+        val closes = listOf(
+            "response_idle_timeout" to "Your session was closed because no response was generated for 900 seconds.",
+            "COMMON_ERROR" to "model repeat output happened",
+            "COMMON_ERROR" to "Response stream timeout (timeout_seconds=60, elapsed_ms=63169)",
+        )
+        val fakes = List(closes.size + 1) { FakeRealtime() }
+        fakes.forEach { server.enqueue(MockResponse().withWebSocketUpgrade(it)) }
+        val s = session()
+        val t = System.nanoTime()
+        s.start()
+        closes.forEachIndexed { i, (code, message) ->
+            awaitUntil(what = "ready #${i + 1}") { connects() == i + 1 && ready() }
+            now.addAndGet(60_000) // kết nối đã chạy ổn
+            fakes[i].socket!!.send("""{"type":"error","error":{"code":"$code","message":"$message"}}""")
+            fakes[i].socket!!.close(1007, message)
+        }
+        awaitUntil(what = "last ready") { connects() == closes.size + 1 && ready() }
+
+        assertTrue("không được chờ 10 s như khi bị giới hạn", (System.nanoTime() - t) / 1_000_000 < 5_000)
+        assertTrue("không được báo đỏ: $links", links.none { it.first == Link.RETRYING })
+        assertEquals("không được hiện lỗi", emptyList<String>(), errors.toList())
+        runBlocking { s.finish() }
+    }
+
+    /** Lý do thường gặp nhưng kết nối vừa mở đã bị đóng: vẫn lùi dần, không mở liên tục. */
+    @Test
+    fun routineCloseRightAfterConnectBacksOff() {
+        val first = FakeRealtime()
+        server.enqueue(MockResponse().withWebSocketUpgrade(first))
+        server.enqueue(MockResponse().withWebSocketUpgrade(FakeRealtime()))
+        val s = session()
+        s.start()
+        awaitUntil(what = "first ready") { ready() }
+        val t = System.nanoTime()
+        first.socket!!.close(1007, "model repeat output happened")
+        awaitUntil(what = "second ready") { connects() == 2 && ready() }
+
+        assertTrue("phải chờ khoảng 1 s", (System.nanoTime() - t) / 1_000_000 >= 900)
+        assertEquals("không được hiện lỗi", emptyList<String>(), errors.toList())
         runBlocking { s.finish() }
     }
 

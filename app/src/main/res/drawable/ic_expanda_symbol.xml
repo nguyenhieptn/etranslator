@@ -3,11 +3,7 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="96dp" android:height="96dp"
     android:viewportWidth="96" android:viewportHeight="96">
-    <path android:pathData="M8,24 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" android:fillColor="#FF0E0E10" />
-    <path android:pathData="M62,24 a13,13 0 1,0 26,0 a13,13 0 1,0 -26,0 Z" android:fillColor="#FF0E0E10" />
-    <path android:pathData="M22.041,49.25 A11.5,13.5 30 1,0 41.959,60.75 A11.5,13.5 30 1,0 22.041,49.25 Z" android:fillColor="#FF0E0E10" />
-    <path android:pathData="M29.07 66.75 L19.16 69.26 L21.60 60.07 Z" android:fillColor="#FF0E0E10" android:strokeColor="#FF0E0E10" android:strokeWidth="2" android:strokeLineJoin="round" />
-    <path android:pathData="M54.041,60.75 A11.5,13.5 -30 1,0 73.959,49.25 A11.5,13.5 -30 1,0 54.041,60.75 Z" android:fillColor="#FF0E0E10" />
-    <path android:pathData="M66.93 66.75 L76.84 69.26 L74.40 60.07 Z" android:fillColor="#FF0E0E10" android:strokeColor="#FF0E0E10" android:strokeWidth="2" android:strokeLineJoin="round" />
-    <path android:pathData="M43.6 72.0 h8.8 a2.1 2.1 0 0 1 1.6 3.5 l-4.2 4.6 a2.5 2.5 0 0 1 -3.6 0 l-4.2 -4.6 a2.1 2.1 0 0 1 1.6 -3.5 Z" android:fillColor="#FF0E0E10" />
+    <path android:pathData="M9.5,21.5 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 Z" android:fillColor="#FF0E0E10" />
+    <path android:pathData="M62.5,21.5 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 Z" android:fillColor="#FF0E0E10" />
+    <path android:pathData="M16.39 72.25 A36.5 36.5 0 1 1 33.15 87.34 L18.38 89.06 Q13.61 89.61 14.37 84.87 Z M18.5 54 a29.5 29.5 0 1 0 59 0 a29.5 29.5 0 1 0 -59 0 Z M41.15 42.16 A8.6 11.6 32 1 0 28.85 61.84 A8.6 11.6 32 1 0 41.15 42.16 Z M34.6 48.8 a2.6 2.6 0 1 0 5.2 0 a2.6 2.6 0 1 0 -5.2 0 Z M54.85 42.16 A8.6 11.6 -32 1 0 67.15 61.84 A8.6 11.6 -32 1 0 54.85 42.16 Z M56.2 48.8 a2.6 2.6 0 1 0 5.2 0 a2.6 2.6 0 1 0 -5.2 0 Z M42.6 66.4 Q48 64.6 53.4 66.4 Q55.6 67.4 53.8 69.8 L50.2 73.2 Q48 75 45.8 73.2 L42.2 69.8 Q40.4 67.4 42.6 66.4 Z" android:fillColor="#FF0E0E10" android:fillType="evenOdd" />
 </vector>

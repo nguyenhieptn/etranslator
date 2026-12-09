@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>expanda · quản trị</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#111; --ink2:#5b5b5b; --line:#e3e1dc; --mark:#1d1d1d; --mark-h:#6b6b6b;
+    --ok:#2f7d5b; --warn:#a86a12; --bad:#b3261e; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121212; --card:#1c1c1c; --ink:#f2f2f2; --ink2:#a9a9a9;
+    --line:#2e2e2e; --mark:#e8e8e8; --mark-h:#9a9a9a; --ok:#6cc49a; --warn:#e0a84a; --bad:#f08a80; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:24px; padding:14px 24px; border-bottom:1px solid var(--line); background:var(--card);
+    position:sticky; top:0; z-index:2; flex-wrap:wrap; }
+  header b { font-size:18px; letter-spacing:.2px; }
+  nav button { background:none; border:0; padding:8px 12px; border-radius:8px; font:inherit; color:var(--ink2); cursor:pointer; }
+  nav button.on { background:var(--ink); color:var(--card); }
+  main { padding:24px; max-width:1280px; margin:0 auto; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:16px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px,1fr)); gap:12px; margin-bottom:20px; }
+  .tile, .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .tile .k { color:var(--ink2); font-size:12.5px; } .tile .v { font-size:24px; font-weight:600; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .tile .s { color:var(--ink2); font-size:12px; margin-top:2px; }
+  .charts { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px,1fr)); gap:12px; margin-bottom:20px; }
+  .card h3 { margin:0 0 8px; font-size:14px; font-weight:600; } .card h3 span { color:var(--ink2); font-weight:400; }
+  svg.bar rect.m { fill:var(--mark); } svg.bar rect.hit { fill:transparent; } svg.bar g:hover rect.m { fill:var(--mark-h); }
+  svg.bar text { fill:var(--ink2); font-size:11px; } svg.bar line { stroke:var(--line); }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--ink2); font-weight:500; font-size:12.5px; } td.n, th.n { text-align:right; }
+  tbody tr.click { cursor:pointer; } tbody tr.click:hover { background:var(--bg); }
+  .scroll { overflow-x:auto; }
+  input, select, button.b { font:inherit; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  button.b { cursor:pointer; } button.p { background:var(--ink); color:var(--card); border-color:var(--ink); }
+  button.d { color:var(--bad); }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; border:1px solid currentColor; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); } .muted { color:var(--ink2); }
+  .tip { position:fixed; pointer-events:none; background:var(--ink); color:var(--card); padding:6px 9px; border-radius:6px; font-size:12px;
+    display:none; z-index:9; white-space:nowrap; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px,1fr)); gap:12px; }
+  label.f { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--ink2); } label.f input { color:var(--ink); }
+  .login { max-width:340px; margin:12vh auto; display:flex; flex-direction:column; gap:12px; }
+  .note { color:var(--ink2); font-size:12.5px; margin:6px 0 0; }
+  h2 { font-size:18px; margin:4px 0 14px; }
+  details summary { cursor:pointer; color:var(--ink2); margin:8px 0; }
+</style>
+</head>
+<body>
+<div id="tip" class="tip"></div>
+<div id="root"></div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
+  return e;
+}
+const nf = new Intl.NumberFormat('vi-VN');
+const vnd = (v) => nf.format(Math.round(v || 0)) + ' đ';
+const usd = (v) => '$' + (v || 0).toFixed(v < 10 ? 2 : 0);
+const mins = (s) => nf.format(Math.round((s || 0) / 60 * 10) / 10) + ' phút';
+const pct = (v) => (v * 100).toFixed(0) + '%';
+const dt = (t) => t ? new Date(t * 1000).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+
+async function api(path, body) {
+  const r = await fetch('/admin/api/' + path, body === undefined ? { credentials: 'same-origin' } :
+    { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-admin': '1' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== 'login') { showLogin(); throw new Error('unauthorized'); }
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+let tab = 'overview', days = 30;
+const root = $('root');
+
+function showLogin(err) {
+  const pw = h('input', { type: 'password', placeholder: 'Mật khẩu quản trị', autocomplete: 'current-password' });
+  const msg = h('div', { class: 'bad' }, err || '');
+  const go = async () => {
+    try { await api('login', { password: pw.value }); render(); }
+    catch (e) { msg.textContent = e.message === 'too_many_requests' ? 'Sai quá nhiều lần, thử lại sau 15 phút.' : 'Sai mật khẩu.'; }
+  };
+  pw.addEventListener('keydown', (e) => e.key === 'Enter' && go());
+  root.replaceChildren(h('div', { class: 'login' }, h('b', { style: 'font-size:22px' }, 'expanda · quản trị'), pw,
+    h('button', { class: 'b p', onclick: go }, 'Đăng nhập'), msg));
+  pw.focus();
+}
+
+function shell(content) {
+  const tabs = [['overview', 'Tổng quan'], ['users', 'Người dùng'], ['orders', 'Đơn hàng'], ['pricing', 'Gói & giá'], ['settings', 'Cài đặt']];
+  root.replaceChildren(
+    h('header', {}, h('b', {}, 'expanda'),
+      h('nav', {}, tabs.map(([k, t]) => h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; render(); } }, t))),
+      h('span', { style: 'flex:1' }),
+      h('button', { class: 'b', onclick: async () => { await api('logout', {}); showLogin(); } }, 'Đăng xuất')),
+    h('main', {}, content));
+}
+
+// --- biểu đồ cột một chuỗi (không cần chú giải), có chú thích khi rê chuột --------------------
+function barChart(rows, key, fmt) {
+  const W = 560, H = 170, L = 6, B = 22, T = 8;
+  const max = Math.max(...rows.map((r) => r[key]), 0) || 1;
+  const n = rows.length, slot = (W - L) / n, bw = Math.max(2, Math.min(18, slot - 2));
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'bar', width: '100%', role: 'img' });
+  svg.append(s('line', { x1: L, x2: W, y1: H - B + .5, y2: H - B + .5 }));
+  const tip = $('tip');
+  rows.forEach((r, i) => {
+    const v = r[key], hgt = (v / max) * (H - B - T), x = L + i * slot + (slot - bw) / 2;
+    const g = s('g', {});
+    if (v > 0) {
+      const y = H - B - hgt, rr = Math.min(4, bw / 2, hgt);
+      // đầu cột bo 4px, chân cột vuông, bám đường đáy
+      g.append(s('path', { d: `M${x},${H - B} V${y + rr} Q${x},${y} ${x + rr},${y} H${x + bw - rr} Q${x + bw},${y} ${x + bw},${y + rr} V${H - B} Z`, class: 'm', fill: 'var(--mark)' }));
+    }
+    const hit = s('rect', { x: L + i * slot, y: 0, width: slot, height: H - B, class: 'hit' });
+    g.append(hit);
+    g.addEventListener('mousemove', (e) => { tip.style.display = 'block'; tip.textContent = `${r.day}: ${fmt(v)}`;
+      tip.style.left = e.clientX + 12 + 'px'; tip.style.top = e.clientY - 30 + 'px'; });
+    g.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+    svg.append(g);
+  });
+  const lab = (i, anchor) => { const t = s('text', { x: L + i * slot + slot / 2, y: H - 6, 'text-anchor': anchor }); t.textContent = rows[i].day.slice(5); svg.append(t); };
+  lab(0, 'start'); lab(n - 1, 'end');
+  return svg;
+}
+
+function tile(k, v, sub, cls) { return h('div', { class: 'tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v ' + (cls || '') }, v), sub ? h('div', { class: 's' }, sub) : null); }
+
+async function overview() {
+  const o = await api('overview?days=' + days);
+  const p = o.period, a = o.all_time;
+  const sel = h('select', { onchange: (e) => { days = +e.target.value; render(); } },
+    [7, 30, 90, 365].map((d) => h('option', { value: d, selected: d === days ? '' : null }, `${d} ngày qua`)));
+  const margin = p.revenue_net_vnd > 0 ? p.gross_profit_vnd / p.revenue_net_vnd : null;
+  const total = (k) => o.daily.reduce((s, r) => s + r[k], 0);
+  const sumRow = o.daily.map((r) => ({ ...r, cost_vnd: r.cost_usd * o.pricing.T }));
+  return [
+    h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Tổng quan'), sel,
+      p.orders_pending ? h('span', { class: 'pill warn' }, `${p.orders_pending} đơn chờ xác nhận`) : null),
+    h('div', { class: 'tiles' },
+      tile('Doanh thu', vnd(p.revenue_vnd), `${p.orders_paid} đơn · thực nhận ${vnd(p.revenue_net_vnd)} (trừ VAT)`),
+      tile('Chi phí API Alibaba', vnd(p.api_cost_vnd), usd(p.api_cost_usd)),
+      tile('Lãi gộp', vnd(p.gross_profit_vnd), margin == null ? 'chưa có doanh thu' : 'biên ' + pct(margin), p.gross_profit_vnd < 0 ? 'bad' : ''),
+      tile('Phút đã dịch', nf.format(Math.round(p.billed_minutes)), `${p.sessions} phiên · ${p.users_active} người dùng`),
+      tile('Chi phí mỗi phút (x)', p.cost_per_min_usd == null ? '—' : '$' + p.cost_per_min_usd.toFixed(4),
+        o.x_source === 'measured' ? `toàn thời gian $${o.x_measured.toFixed(4)}` : `chưa đủ ${o.x_min_minutes} phút dữ liệu; định giá dùng giả định $${o.pricing.x}`),
+      tile('Người dùng', nf.format(p.users_total), `+${p.users_new} mới · ${p.users_paying} đã trả tiền`),
+      tile('Phút khách còn giữ', nf.format(Math.round(a.outstanding_minutes)), 'đã bán/tặng, chưa dùng'),
+      tile('Key tạm đã cấp', nf.format(p.keys_issued), 'trong kỳ'),
+    ),
+    h('div', { class: 'charts' },
+      h('div', { class: 'card' }, h('h3', {}, 'Phút đã dịch mỗi ngày ', h('span', {}, `· tổng ${nf.format(Math.round(total('minutes')))}`)),
+        barChart(o.daily, 'minutes', (v) => nf.format(Math.round(v * 10) / 10) + ' phút')),
+      h('div', { class: 'card' }, h('h3', {}, 'Chi phí API mỗi ngày ', h('span', {}, `· tổng ${vnd(total('cost_usd') * o.pricing.T)}`)),
+        barChart(sumRow, 'cost_vnd', vnd)),
+      h('div', { class: 'card' }, h('h3', {}, 'Doanh thu mỗi ngày ', h('span', {}, `· tổng ${vnd(total('revenue_vnd'))}`)),
+        barChart(o.daily, 'revenue_vnd', vnd)),
+    ),
+    h('details', {}, h('summary', {}, 'Bảng số liệu theo ngày'),
+      h('div', { class: 'card scroll' }, h('table', {},
+        h('thead', {}, h('tr', {}, ['Ngày', 'Phút', 'Chi phí API', 'Doanh thu', 'Người dùng hoạt động', 'Người dùng mới'].map((t, i) => h('th', { class: i ? 'n' : '' }, t)))),
+        h('tbody', {}, sumRow.slice().reverse().map((r) => h('tr', {}, h('td', {}, r.day), h('td', { class: 'n' }, (Math.round(r.minutes * 10) / 10)),
+          h('td', { class: 'n' }, vnd(r.cost_vnd)), h('td', { class: 'n' }, vnd(r.revenue_vnd)), h('td', { class: 'n' }, r.active_users), h('td', { class: 'n' }, r.new_users))))))),
+    h('p', { class: 'note' }, 'Phút = phút âm thanh thực gửi lên Alibaba (app báo). Chi phí tính từ số token Alibaba trả về: audio vào 7,5 / audio ra 30 / chữ ra 20 USD mỗi 1 triệu token. Doanh thu chỉ gồm đơn đã xác nhận.'),
+  ];
+}
+
+const statusPill = (s) => h('span', { class: 'pill ' + (s === 'active' || s === 'paid' ? 'ok' : s === 'pending' ? 'warn' : 'bad') },
+  { active: 'hoạt động', blocked: 'bị khóa', paid: 'đã trả', pending: 'chờ', cancelled: 'đã hủy' }[s] || s);
+
+let q = '';
+async function users() {
+  const { users } = await api('users?q=' + encodeURIComponent(q));
+  const box = h('input', { placeholder: 'Tìm email / tên đăng nhập', value: q, style: 'min-width:280px' });
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { q = box.value; render(); } });
+  const nf2 = { username: h('input', { placeholder: 'tên đăng nhập', style: 'width:150px', autocomplete: 'off' }),
+    email: h('input', { placeholder: 'email', style: 'width:220px', autocomplete: 'off' }),
+    password: h('input', { placeholder: 'mật khẩu (trống = tự tạo)', style: 'width:190px', autocomplete: 'new-password' }),
+    minutes: h('input', { type: 'number', placeholder: 'phút', style: 'width:90px' }),
+    note: h('input', { placeholder: 'ghi chú, vd. cty ABC', style: 'width:180px' }) };
+  const created = h('div', {});
+  const create = async () => {
+    try {
+      const r = await api('users', { username: nf2.username.value, email: nf2.email.value, password: nf2.password.value,
+        minutes: +nf2.minutes.value || 0, note: nf2.note.value });
+      created.replaceChildren(h('div', { class: 'card', style: 'margin-top:10px' },
+        h('b', {}, `Đã tạo ${r.user.username} (${r.user.email}) với ${mins(r.user.balance_s)}.`),
+        r.password ? h('div', {}, 'Mật khẩu (chỉ hiện lần này, gửi cho người dùng): ', h('code', { style: 'font-size:16px;user-select:all' }, r.password)) : null,
+        h('div', { class: 'note' }, 'Người dùng đăng nhập bằng tên hoặc email + mật khẩu này; đổi được qua "Quên mật khẩu".')));
+      for (const k in nf2) nf2[k].value = '';
+    } catch (e) {
+      created.replaceChildren(h('div', { class: 'bad', style: 'margin-top:10px' }, 'Lỗi: ' + ({ email_taken: 'email đã có tài khoản', username_taken: 'tên đăng nhập đã có',
+        invalid_username: 'tên đăng nhập 3–20 ký tự a-z 0-9 _ .', invalid_email: 'email không hợp lệ', password_too_short: 'mật khẩu ≥ 8 ký tự' }[e.message] || e.message)));
+    }
+  };
+  return [
+    h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, `Người dùng (${users.length})`), box),
+    h('details', { style: 'margin-bottom:14px' }, h('summary', {}, '+ Tạo tài khoản với hạn mức phút'),
+      h('div', { class: 'card' }, h('div', { class: 'row', style: 'margin:0' }, nf2.username, nf2.email, nf2.password, nf2.minutes, nf2.note,
+        h('button', { class: 'b p', onclick: create }, 'Tạo')),
+        h('p', { class: 'note' }, 'Tài khoản đã xác minh sẵn, không cần nằm trong danh sách email được đăng ký, không nhận thêm phút dùng thử.'),
+        created)),
+    h('div', { class: 'card scroll' }, h('table', {},
+      h('thead', {}, h('tr', {}, ['Tên', 'Email', 'Trạng thái', 'Số dư', 'Đã dùng (30 ngày)', 'Đã dùng', 'Chi phí API', 'Đã trả', 'Máy', 'Lần cuối', 'Tạo'].map((t, i) => h('th', { class: i >= 3 && i <= 8 ? 'n' : '' }, t)))),
+      h('tbody', {}, users.map((u) => h('tr', { class: 'click', onclick: () => openUser(u.id) },
+        h('td', {}, u.username || h('span', { class: 'muted' }, '—')), h('td', {}, u.email, u.verified ? '' : h('span', { class: 'muted' }, ' (chưa xác minh)')),
+        h('td', {}, statusPill(u.status)), h('td', { class: 'n ' + (u.balance_s <= 0 ? 'bad' : '') }, mins(u.balance_s)),
+        h('td', { class: 'n' }, mins(u.used_30d_s)), h('td', { class: 'n' }, mins(u.used_s)), h('td', { class: 'n' }, usd(u.cost_usd)),
+        h('td', { class: 'n' }, vnd(u.paid_vnd)), h('td', { class: 'n' }, u.devices), h('td', {}, dt(u.last_seen)), h('td', {}, dt(u.created_at))))))),
+  ];
+}
+
+const KIND = { trial: 'Dùng thử', purchase: 'Mua gói', grant: 'Tặng', adjust: 'Điều chỉnh', usage: 'Dùng', refund: 'Hoàn tiền' };
+async function openUser(id) {
+  const d = await api('users/' + id);
+  const u = d.user;
+  const minIn = h('input', { type: 'number', placeholder: 'Số phút (âm = trừ)', style: 'width:170px' });
+  const note = h('input', { placeholder: 'Ghi chú', style: 'width:220px' });
+  const act = async (path, body) => { try { await api(`users/${id}/${path}`, body); openUser(id); } catch (e) { alert(e.message); } };
+  shell([
+    h('div', { class: 'row' }, h('button', { class: 'b', onclick: render }, '← Danh sách'),
+      h('h2', { style: 'margin:0' }, u.username || u.email), statusPill(u.status)),
+    h('div', { class: 'tiles' },
+      tile('Số dư', mins(u.balance_s), null, u.balance_s <= 0 ? 'bad' : ''), tile('Đã dùng', mins(u.used_s), `30 ngày: ${mins(u.used_30d_s)}`),
+      tile('Chi phí API', usd(u.cost_usd)), tile('Đã trả', vnd(u.paid_vnd)), tile('Email', u.email, 'tạo ' + dt(u.created_at))),
+    h('div', { class: 'card', style: 'margin-bottom:12px' }, h('div', { class: 'row', style: 'margin:0' },
+      minIn, note, h('button', { class: 'b p', onclick: () => +minIn.value && act('grant', { minutes: +minIn.value, note: note.value }) }, 'Cộng/trừ phút'),
+      h('span', { style: 'flex:1' }),
+      h('button', { class: 'b', onclick: () => confirm('Đăng xuất mọi máy của người này?') && act('revoke', {}) }, 'Đăng xuất mọi máy'),
+      h('button', { class: 'b d', onclick: () => act('status', { status: u.status === 'active' ? 'blocked' : 'active' }) },
+        u.status === 'active' ? 'Khóa tài khoản' : 'Mở khóa'))),
+    h('div', { class: 'grid2' },
+      h('div', { class: 'card scroll' }, h('h3', {}, 'Sổ phút'), h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Lúc'), h('th', {}, 'Loại'), h('th', { class: 'n' }, 'Phút'), h('th', { class: 'n' }, 'Tiền'), h('th', {}, 'Ghi chú'))),
+        h('tbody', {}, d.ledger.map((l) => h('tr', {}, h('td', {}, dt(l.at)), h('td', {}, KIND[l.kind] || l.kind),
+          h('td', { class: 'n ' + (l.seconds < 0 ? 'muted' : 'ok') }, (l.seconds > 0 ? '+' : '') + (Math.round(l.seconds / 6) / 10)),
+          h('td', { class: 'n' }, l.amount_vnd ? vnd(l.amount_vnd) : ''), h('td', {}, l.note || l.ref || '')))))),
+      h('div', {},
+        h('div', { class: 'card scroll', style: 'margin-bottom:12px' }, h('h3', {}, 'Thiết bị'), h('table', {},
+          h('tbody', {}, d.devices.map((x) => h('tr', {}, h('td', {}, x.name || '?'), h('td', {}, 'lần cuối ' + dt(x.last_seen)),
+            h('td', {}, x.revoked ? h('span', { class: 'muted' }, 'đã thu hồi') : h('span', { class: 'ok' }, 'đang dùng'))))))),
+        h('div', { class: 'card scroll' }, h('h3', {}, 'Phiên dịch gần đây'), h('table', {},
+          h('thead', {}, h('tr', {}, h('th', {}, 'Lúc'), h('th', {}, 'Chiều'), h('th', { class: 'n' }, 'Âm thanh'), h('th', { class: 'n' }, 'Mở'), h('th', { class: 'n' }, 'Chi phí'))),
+          h('tbody', {}, d.sessions.map((s) => h('tr', {}, h('td', {}, dt(s.at)), h('td', {}, s.direction || ''),
+            h('td', { class: 'n' }, mins(s.audio_seconds_sent)), h('td', { class: 'n' }, mins(s.seconds_open)),
+            h('td', { class: 'n' }, usd((s.input_audio_tokens * 7.5 + s.output_audio_tokens * 30 + s.output_text_tokens * 20) / 1e6))))))))),
+    d.orders.length ? h('div', { class: 'card scroll', style: 'margin-top:12px' }, h('h3', {}, 'Đơn hàng'), ordersTable(d.orders, () => openUser(id))) : null,
+  ]);
+}
+
+function ordersTable(list, reload) {
+  const act = async (o, what) => {
+    if (what === 'paid' && !confirm(`Xác nhận đã nhận ${vnd(o.amount_vnd)} cho đơn ${o.code}? Khách được cộng ${o.minutes} phút.`)) return;
+    try { await api(`orders/${o.id}/${what}`, {}); reload(); } catch (e) { alert(e.message); }
+  };
+  return h('table', {},
+    h('thead', {}, h('tr', {}, ['Mã', 'Khách', 'Gói', 'Số tiền', 'Cách trả', 'Trạng thái', 'Tạo', 'Trả', ''].map((t, i) => h('th', { class: i === 3 ? 'n' : '' }, t)))),
+    h('tbody', {}, list.map((o) => h('tr', {}, h('td', {}, h('b', {}, o.code)), h('td', {}, o.username || o.email || '(đã xóa)'),
+      h('td', {}, `${o.minutes} phút`), h('td', { class: 'n' }, vnd(o.amount_vnd)), h('td', {}, o.method === 'transfer' ? 'chuyển khoản' : o.method),
+      h('td', {}, statusPill(o.status)), h('td', {}, dt(o.created_at)), h('td', {}, dt(o.paid_at)),
+      h('td', {}, o.status === 'pending' ? [h('button', { class: 'b p', onclick: () => act(o, 'paid') }, 'Đã nhận tiền'), ' ',
+        h('button', { class: 'b', onclick: () => act(o, 'cancel') }, 'Hủy')] : '')))));
+}
+
+let ostatus = 'pending';
+async function orders() {
+  const { orders } = await api('orders?status=' + ostatus);
+  return [
+    h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Đơn hàng'),
+      h('select', { onchange: (e) => { ostatus = e.target.value; render(); } },
+        [['pending', 'Chờ xác nhận'], ['paid', 'Đã trả'], ['cancelled', 'Đã hủy'], ['all', 'Tất cả']].map(([v, t]) => h('option', { value: v, selected: v === ostatus ? '' : null }, t)))),
+    h('p', { class: 'note' }, 'Khách chuyển khoản với nội dung là MÃ ĐƠN. Đối chiếu sao kê ngân hàng rồi bấm "Đã nhận tiền" để cộng phút.'),
+    h('div', { class: 'card scroll' }, orders.length ? ordersTable(orders, render) : h('span', { class: 'muted' }, 'Không có đơn.')),
+  ];
+}
+
+async function pricing() {
+  const o = await api('overview?days=30');
+  const pr = o.pricing;
+  const rows = o.packs.map((p) => {
+    const f = { minutes: h('input', { type: 'number', value: p.minutes, style: 'width:90px' }), price: h('input', { type: 'number', value: p.price_vnd, style: 'width:120px' }),
+      active: h('input', { type: 'checkbox', checked: p.active ? '' : null }), sort: h('input', { type: 'number', value: p.sort, style: 'width:60px' }),
+      play: h('input', { value: p.play_product_id || '', placeholder: 'mã sản phẩm Play', style: 'width:150px' }) };
+    const save = async () => { try { await api('packs', { id: p.id, minutes: +f.minutes.value, price_vnd: +f.price.value, active: f.active.checked, sort: +f.sort.value, play_product_id: f.play.value }); render(); } catch (e) { alert(e.message); } };
+    return h('tr', {}, h('td', {}, h('b', {}, p.id)), h('td', {}, f.minutes), h('td', {}, f.price), h('td', { class: 'n' }, vnd(p.price_vnd / p.minutes * 60) + '/giờ'),
+      h('td', { class: 'n ' + (p.margin_direct < 0 ? 'bad' : '') }, pct(p.margin_direct)), h('td', { class: 'n ' + (p.margin_store < 0 ? 'bad' : '') }, pct(p.margin_store)),
+      h('td', {}, f.active), h('td', {}, f.sort), h('td', {}, f.play), h('td', {}, h('button', { class: 'b', onclick: save }, 'Lưu')));
+  });
+  const nid = h('input', { placeholder: 'mã gói, vd p60', style: 'width:120px' });
+  const nmin = h('input', { type: 'number', placeholder: 'phút', style: 'width:90px' });
+  const nprice = h('input', { type: 'number', placeholder: 'giá (đ)', style: 'width:120px' });
+  const add = async () => { try { await api('packs', { id: nid.value, minutes: +nmin.value, price_vnd: +nprice.value, active: true, sort: 9 }); render(); } catch (e) { alert(e.message); } };
+  return [
+    h('h2', {}, 'Gói phút & giá'),
+    h('div', { class: 'tiles' },
+      tile('x — chi phí API mỗi phút', '$' + pr.x.toFixed(4) + ' · ' + vnd(pr.x * pr.T),
+        o.x_source === 'measured' ? `đo từ ${nf.format(Math.round(o.all_time.billed_minutes))} phút dùng thật`
+          : `giả định — mới có ${nf.format(Math.round(o.all_time.billed_minutes * 10) / 10)}/${o.x_min_minutes} phút dữ liệu thật`),
+      tile('Giá sàn bán trực tiếp', vnd(pr.perMinDirect) + '/phút', `K = ${pr.kDirect.toFixed(2)} · biên ${pct(pr.m)}`),
+      tile('Giá sàn qua chợ', vnd(pr.perMinStore) + '/phút', `K = ${pr.kStore.toFixed(2)} · phí chợ ${pct(pr.f)}`),
+      tile('Giờ dịch, giá sàn qua chợ', vnd(pr.perMinStore * 60)),
+    ),
+    h('div', { class: 'card scroll' }, h('table', {},
+      h('thead', {}, h('tr', {}, ['Gói', 'Phút', 'Giá (đ)', 'Đơn giá', 'Biên (chuyển khoản)', 'Biên (qua chợ)', 'Bán', 'Thứ tự', 'Google Play', ''].map((t, i) => h('th', { class: i >= 3 && i <= 5 ? 'n' : '' }, t)))),
+      h('tbody', {}, rows, h('tr', {}, h('td', {}, nid), h('td', {}, nmin), h('td', {}, nprice), h('td', { colspan: 6 }), h('td', {}, h('button', { class: 'b p', onclick: add }, 'Thêm')))))),
+    h('p', { class: 'note' }, 'Công thức (docs/product/pricing-model.md): giá mỗi phút = (x + h) × T × K, K = (1 + ℓ)(1 + v) / ((1 − m)(1 − f)(1 − r)). Biên thực = (thực nhận − chi phí) / thực nhận, thực nhận = giá / (1 + VAT) × (1 − phí chợ) × (1 − hoàn tiền). Tham số sửa ở tab Cài đặt.'),
+  ];
+}
+
+async function settings() {
+  const { values: v, env_allowed } = await api('settings');
+  const F = [
+    ['Kinh doanh', [['trial_minutes', 'Gói thử: số phút tặng cho tài khoản tự đăng ký (0 = không tặng)'], ['usd_vnd', 'Tỷ giá T (đ/USD)']]],
+    ['Tham số định giá', [['price_x', 'x giả định: chi phí API mỗi phút (USD), dùng khi chưa đủ dữ liệu thật'],
+      ['x_min_minutes', 'Số phút dữ liệu thật tối thiểu để dùng x đo được'], ['price_m', 'Biên mong muốn m (0,30 = 30%)'], ['price_h', 'Hạ tầng h (USD/phút)'], ['price_l', 'Hao hụt ℓ'],
+      ['price_v', 'VAT v'], ['price_f', 'Phí chợ f'], ['price_r', 'Tỷ lệ hoàn tiền r']]],
+    ['Tài khoản nhận chuyển khoản (VietQR)', [['bank_name', 'Tên ngân hàng (hiện cho khách)'], ['bank_bin', 'Mã BIN ngân hàng (vd 970436 = Vietcombank)'],
+      ['bank_account', 'Số tài khoản'], ['bank_holder', 'Chủ tài khoản (IN HOA, không dấu)']]],
+    ['Ai được đăng ký', [['allowed_emails', `Email/tên miền cách nhau dấu phẩy; "*" = mọi người. Trống = theo .env (${env_allowed.join(', ') || 'không ai'})`]]],
+  ];
+  const inputs = {};
+  const msg = h('span', { class: 'ok' });
+  const save = async () => { try { const body = {}; for (const k in inputs) body[k] = inputs[k].value; await api('settings', body); msg.textContent = 'Đã lưu.'; } catch (e) { msg.textContent = e.message; } };
+  return [
+    h('h2', {}, 'Cài đặt'),
+    h('div', { class: 'grid2' }, F.map(([title, fields]) => h('div', { class: 'card' }, h('h3', {}, title),
+      h('div', { style: 'display:flex;flex-direction:column;gap:10px' }, fields.map(([k, label]) =>
+        h('label', { class: 'f' }, label, inputs[k] = h('input', { value: v[k] ?? '' }))))))),
+    h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'b p', onclick: save }, 'Lưu cài đặt'), msg),
+    h('p', { class: 'note' }, 'Phút dùng thử chỉ áp dụng cho tài khoản đăng nhập lần đầu sau khi đổi; mỗi email chỉ được dùng thử một lần (kể cả khi xóa tài khoản rồi đăng ký lại). Chưa điền tài khoản ngân hàng thì app ẩn nút mua bằng chuyển khoản.'),
+  ];
+}
+
+async function render() {
+  try {
+    const f = { overview, users, orders, pricing, settings }[tab];
+    shell(h('div', { class: 'muted' }, 'Đang tải…'));
+    shell(await f());
+  } catch (e) { if (e.message !== 'unauthorized') shell(h('div', { class: 'bad' }, 'Lỗi: ' + e.message)); }
+}
+render();
+</script>
+</body>
+</html>

@@ -1,6 +1,10 @@
-# EXPanda: đặc tả UI/UX cho phiên dịch và học tiếng
+# expanda: đặc tả UI/UX cho phiên dịch và học tiếng
 
-Phiên bản 0.2 (06/12/2026). Chưa có phần nào trong tài liệu này được lập trình, trừ các mục ghi "đã có".
+Phiên bản 0.3 (09/12/2026). Chưa có phần nào trong tài liệu này được lập trình, trừ các mục ghi "đã có".
+
+**Đổi ở bản 0.3 (chủ dự án duyệt 08/12/2026):** bỏ chế độ Hội thoại (hai nút Nói và Nghe với micro và đầu ra riêng
+từng chiều đã bao trọn nó); hai nút nằm cạnh nhau, gọn; trạng thái và các ghi chú gộp thành một dòng; Cài đặt kiểu
+Android (danh sách mục, mỗi mục một trang, lưu ngay); đăng nhập bằng tên đăng nhập + email + mật khẩu.
 
 **Đã chốt với chủ dự án (06/12/2026):**
 
@@ -22,7 +26,7 @@ Tài liệu liên quan: [nhận diện thương hiệu](../brand/brand-identity.
 | Điều tệ nhất | App im lặng mà không biết vì sao | Câu hay vừa nghe bị trôi mất |
 | Thước đo thành công | Cuộc nói chuyện trôi chảy | Nhớ được câu, nói lại được |
 
-Vì vậy app có hai kiểu hiển thị cho cùng một bản dịch, và một khu riêng để học lại sau khi nói chuyện. Lần đầu mở app hỏi một câu: "Bạn dùng EXPanda chủ yếu để phiên dịch, học tiếng Trung, hay cả hai?" và đặt sẵn kiểu hiển thị theo câu trả lời. Người dùng đổi được bất cứ lúc nào.
+Vì vậy app có hai kiểu hiển thị cho cùng một bản dịch, và một khu riêng để học lại sau khi nói chuyện. Lần đầu mở app hỏi một câu: "Bạn dùng expanda chủ yếu để phiên dịch, học tiếng Trung, hay cả hai?" và đặt sẵn kiểu hiển thị theo câu trả lời. Người dùng đổi được bất cứ lúc nào.
 
 Người học ở đây là người Việt hoặc người nói tiếng Anh đang học tiếng Trung. Chiều ngược lại (người Trung học tiếng Việt hay tiếng Anh) không nằm trong phạm vi.
 
@@ -43,7 +47,7 @@ Thanh điều hướng dưới cùng có ba mục (đã chốt):
 
 | Mục | Nội dung | Ghi chú |
 |---|---|---|
-| **Dịch** | Màn dịch trực tiếp: Nghe, Hội thoại, Đối diện | Màn mặc định khi mở app |
+| **Dịch** | Màn dịch trực tiếp: hai nút Nói và Nghe; màn Đối diện (mới) | Màn mặc định khi mở app |
 | **Học** | Sổ câu, Ôn tập, Luyện nói, Lịch sử | Chạy trên máy, không cần mạng (trừ Luyện nói) |
 | **Tôi** | Số phút còn lại, mua thêm, tài khoản, cài đặt | |
 
@@ -54,7 +58,7 @@ Khi đang dịch, thanh điều hướng ẩn đi để tránh chạm nhầm; n�
 | Bước | Nội dung | Quy tắc |
 |---|---|---|
 | 1 | Ngôn ngữ giao diện | Lấy theo ngôn ngữ máy, không hỏi; đổi được trong Cài đặt |
-| 2 | Đăng nhập bằng email và mã xác nhận | Ô nhập mã tự điền từ bàn phím nếu có; gửi lại mã sau 60 giây |
+| 2 | Đăng nhập / Đăng ký | Đăng ký bằng tên đăng nhập + email + mật khẩu, xác minh email bằng mã 6 số (gửi lại sau 60 giây); đăng nhập bằng tên hoặc email + mật khẩu; quên mật khẩu qua mã email (đã có) |
 | 3 | Đồng ý gửi âm thanh | Một màn hình, hai câu: âm thanh gửi tới Alibaba Cloud để dịch; không lưu lại. Phải chạm "Đồng ý" mới dùng được |
 | 4 | Cặp ngôn ngữ | "Tôi nói" và "Họ nói"; đoán sẵn theo ngôn ngữ máy |
 | 5 | Mục đích dùng | Phiên dịch, học tiếng Trung, hoặc cả hai. Chỉ hỏi khi "Tôi nói" là tiếng Việt hoặc tiếng Anh và "Họ nói" là tiếng Trung |
@@ -67,38 +71,41 @@ Quyền micro và quyền thông báo chỉ xin khi người dùng chạm nút d
 ### 5.1 Bố cục màn Dịch
 
 ```
-EXPanda                      42 phút   (Cài đặt)
-[ Việt ⇄ Trung ]   [ Thương mại ]
-(●) Sẵn sàng
+expanda              (xóa) (◐) (Cài đặt)
+[ Việt ⇄ Trung ]   [ Thương mại ]          ← chỉ khi đang dừng
+● Sẵn sàng · nghe: Trung · $0,42 · chặn 95 s
 ------------------------------------------------
   câu gốc của họ, chữ nhỏ
   BẢN DỊCH, CHỮ TO
                          câu tôi vừa nói, chữ nhỏ
                               BẢN DỊCH, CHỮ TO
 ------------------------------------------------
-[ NÓI    Việt → Trung · loa ngoài            ]
-[ NGHE   Trung → Việt · tai nghe   ▁▃▅▇▅▃   ]
+( 🎤 Nói          )   ( 👂 Nghe ●       )
+(   Việt → Trung  )   (    ▁▃▅▇▅  🔈    )
+  Chạm nút kia để chuyển · chạm nút đang sáng để dừng
 ------------------------------------------------
    Dịch            Học             Tôi
 ```
 
 | Vùng | Nội dung | Hành vi |
 |---|---|---|
-| Dòng đầu | Tên app, số phút còn lại, nút cài đặt | Chạm số phút để mua thêm |
+| Dòng đầu | Tên app, nút xóa bản ghi, nút giao diện ◐, nút Cài đặt | Đã có. Số phút còn lại hiện ở Cài đặt > Gói phút; đưa lên dòng đầu là mới |
 | Dòng chọn | Cặp ngôn ngữ, lĩnh vực | Đổi được khi đang dừng; ẩn đi khi đang dịch. Cả hai đã có ngay trên màn Dịch |
-| Trạng thái | Dấu và chữ: Sẵn sàng, Đang nối, Mất kết nối | Đã có, dùng màu chức năng của thương hiệu; mỗi trạng thái một hình riêng |
+| Trạng thái | MỘT dòng: dấu + chữ (Sẵn sàng, Đang nối, Mất kết nối) rồi các ghi chú cách nhau bằng " · ": ngôn ngữ vừa nghe thấy, lý do rớt khi đang nối lại, chi phí ước tính, số giây đã chặn | Đã có. Dài quá thì cắt bằng "…". Băng thông báo cần bấm (thông báo tắt, lỗi) vẫn là ô riêng bên dưới |
 | Bản ghi | Các câu theo thứ tự thời gian; câu mới nhất có viền, câu cũ mờ dần | Đã có. Chạm một câu để mở thẻ câu (mới, mục 6.1) |
-| Nút chiều dịch | Hai nút lớn, cao tối thiểu 72 dp, nằm trong tầm ngón cái | Đã có: chạm để bắt đầu, chạm nút kia để đổi chiều, chạm nút đang sáng để dừng |
+| Nút chiều dịch | Hai nút viên thuốc cạnh nhau, cao 64 dp: Nói bên trái, Nghe bên phải (gần ngón cái). Mỗi nút: đĩa biểu tượng, tên, dòng phụ (Nói: "Việt → Trung"; Nghe: "Tiếng Trung"). Đang chạy: nút đảo màu, dấu trạng thái sau tên, dòng phụ thành sóng micro + loa | Đã có: chạm để bắt đầu, chạm nút kia để đổi chiều, chạm nút đang sáng để dừng |
 
-### 5.2 Ba cách dùng
+### 5.2 Các cách dùng
+
+Chỉ còn một màn Dịch với hai nút; tình huống khác nhau chỉ khác ở micro và đầu ra của từng nút (Cài đặt > Micro & loa).
+Chế độ Hội thoại theo lượt đã bỏ (08/12/2026) vì trùng chức năng.
 
 | Cách dùng | Tình huống | Micro | Nơi phát bản dịch | Trạng thái |
 |---|---|---|---|---|
 | **Nghe** | Họp, hội thảo, nhà máy, xem trình bày | Điện thoại | Tai nghe của tôi | Đã có |
-| **Hội thoại** | Mua bán, taxi, nhà hàng, làm việc hai người | Theo từng chiều | Lời tôi ra loa ngoài; lời họ vào tai nghe | Đã có |
+| **Nói** | Tôi trả lời người đối diện | Tai nghe (Bose) | Loa ngoài | Đã có |
+| **Không dùng tai nghe** | Hai người cầm chung điện thoại | Điện thoại (cả hai chiều) | Loa ngoài (cả hai chiều) | Đã có: một nút đặt sẵn trong Cài đặt > Micro & loa |
 | **Đối diện** | Hai người nhìn chung một điện thoại đặt giữa bàn | Điện thoại | Loa ngoài | Mới |
-
-Thay cho bốn tùy chọn micro và đầu ra riêng lẻ hiện nay, Cài đặt đưa ra ba cấu hình âm thanh đặt tên theo tình huống: "Nghe riêng bằng tai nghe", "Trò chuyện có tai nghe", "Chỉ dùng điện thoại". Bốn tùy chọn chi tiết chuyển vào mục Nâng cao.
 
 ### 5.3 Màn Đối diện (mới)
 
@@ -222,14 +229,30 @@ Một màn hình nhỏ trong khu Học: số câu đã lưu, số câu đã thu�
 
 | Mục | Nội dung |
 |---|---|
-| Số phút | Số phút còn lại, lịch sử dùng theo ngày, nút Mua thêm |
-| Mua thêm | Các gói phút; giá và số phút hiện rõ, không có lựa chọn mặc định đánh lừa |
-| Tài khoản | Email, đăng xuất, xóa tài khoản |
+| Số phút | Số phút còn lại, lịch sử phút, đơn gần đây (đã có ở Cài đặt > Gói phút) |
+| Mua thêm | Các gói phút; giá và số phút hiện rõ, không có lựa chọn mặc định đánh lừa. Bản đầu: chuyển khoản + mã VietQR (đã có) |
+| Tài khoản | Tên đăng nhập, email, đăng xuất, xóa tài khoản (đã có) |
 | Cài đặt thường dùng | Ngôn ngữ giao diện, cặp ngôn ngữ, lĩnh vực và thuật ngữ, giọng đọc, cấu hình âm thanh, cỡ chữ, kiểu hiển thị, tiếng báo |
 | Riêng tư | Lịch sử phiên (mặc định tắt), bộ nhớ dịch cá nhân (mặc định tắt), thời hạn tự xóa, xóa tất cả, xem lại nội dung đã đồng ý |
 | Nâng cao | Các tùy chọn kỹ thuật hiện có: nhận diện giọng nói, khử ồn, lọc câu cùng ngôn ngữ, micro và đầu ra từng chiều |
 
 Các mục chỉ dành cho bản cá nhân hiện nay (API key, vùng máy chủ, model, engine) không xuất hiện trong bản lên chợ.
+
+### 7.1 Màn Cài đặt hiện tại (đã có, 08/12/2026)
+
+Trước khi có khu Tôi, Cài đặt theo kiểu Android: trang đầu là danh sách mục, mỗi dòng có biểu tượng, tên, một dòng tóm tắt
+và mũi tên; chạm mở trang con có nút quay lại. Thay đổi được lưu ngay, không có nút Lưu.
+
+| Mục | Dòng tóm tắt | Trong trang |
+|---|---|---|
+| Tài khoản | tên · email | Đăng xuất, Xóa tài khoản |
+| Gói phút | Còn X phút | Số dư, mua gói, đơn gần đây, lịch sử phút |
+| Ngôn ngữ & lĩnh vực | Việt ⇄ Trung · lĩnh vực | Cặp ngôn ngữ, lĩnh vực, thuật ngữ |
+| Micro & loa | Micro và loa cho Nghe, Nói | Micro + đầu ra từng chiều; nút "Không dùng tai nghe" |
+| Lọc & tiết kiệm | Bỏ câu không cần dịch | Các bộ lọc |
+| Hiển thị | Sáng/tối, cỡ chữ, câu gốc, pinyin, ngôn ngữ giao diện | (áp dụng ngay) |
+| Nâng cao › Engine dịch | engine · giọng đọc, API key | |
+| Nâng cao › Gỡ lỗi | Ghi âm để phân tích bộ lọc | |
 
 ## 8. Quy cách giao diện
 

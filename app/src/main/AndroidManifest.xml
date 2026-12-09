@@ -18,7 +18,7 @@
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
-        android:theme="@style/Theme.EXPanda">
+        android:theme="@style/Theme.expanda">
 
         <activity
             android:name=".MainActivity"

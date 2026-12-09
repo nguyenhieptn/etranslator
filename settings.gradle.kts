@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "etranslator"
 include(":app")
+include(":shared")

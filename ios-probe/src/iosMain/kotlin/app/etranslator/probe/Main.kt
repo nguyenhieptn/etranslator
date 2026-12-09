@@ -58,7 +58,7 @@ fun ProbeScreen(p: Probe) {
                 Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("EXPanda · thử iOS (giai đoạn 0)", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("expanda · thử iOS (giai đoạn 0)", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 KeySection(s, p)
                 Route.entries.forEach { r ->
                     val on = s.active == r

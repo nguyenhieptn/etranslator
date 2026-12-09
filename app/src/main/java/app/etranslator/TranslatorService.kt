@@ -111,12 +111,7 @@ class TranslatorService : Service() {
     private fun describe(state: UiState, s: AppSettings): String {
         val dir = state.active ?: return getString(R.string.state_paused)
         val label = getString(
-            when {
-                state.mode == Mode.LISTEN && dir == Direction.THEM -> R.string.btn_listen_title
-                state.mode == Mode.LISTEN -> R.string.btn_speak_title
-                dir == Direction.THEM -> R.string.turn_them
-                else -> R.string.turn_me
-            }
+            if (dir == Direction.THEM) R.string.btn_listen_title else R.string.btn_speak_title
         )
         val (from, to) = if (dir == Direction.THEM) s.theirLang to s.myLang else s.myLang to s.theirLang
         val line = getString(R.string.notif_dir, label, langName(this, from), langName(this, to))

@@ -54,6 +54,7 @@ kotlin {
 
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":ui"))
     // Đăng nhập bằng Google: Credential Manager (bảng chọn tài khoản Google của Android), trả ID token cho máy chủ.
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("com.android.billingclient:billing-ktx:8.0.0")
@@ -75,8 +76,6 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.09.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.compose.material:material-icons-extended") // biểu tượng các mục Cài đặt; R8 bỏ phần không dùng
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")

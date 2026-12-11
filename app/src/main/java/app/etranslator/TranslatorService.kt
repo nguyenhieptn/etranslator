@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import app.etranslator.data.AppSettings
 import app.etranslator.data.SettingsStore
+import app.etranslator.text.UiText
 import app.etranslator.data.langName
 import app.etranslator.diag.EventLog
 import app.etranslator.qwen.Link
@@ -114,7 +115,7 @@ class TranslatorService : Service() {
             if (dir == Direction.THEM) R.string.btn_listen_title else R.string.btn_speak_title
         )
         val (from, to) = if (dir == Direction.THEM) s.theirLang to s.myLang else s.myLang to s.theirLang
-        val line = getString(R.string.notif_dir, label, langName(this, from), langName(this, to))
+        val line = getString(R.string.notif_dir, label, langName(UiText.lang(), from), langName(UiText.lang(), to))
         return when (state.links[dir]) {
             Link.READY -> line
             Link.RETRYING -> getString(R.string.notif_with_status, line, getString(R.string.link_retrying))

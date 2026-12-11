@@ -273,4 +273,9 @@
     <string name="debug_stats">%1$d segments recorded · %2$.1f MB</string>
     <string name="debug_clear">Delete recordings</string>
     <string name="status_debug_rec">● debug recording</string>
+    <string name="ios_no_mic">Microphone access is off: open iPhone Settings &gt; expanda &gt; Microphone.</string>
+    <string name="ios_audio_failed">Couldn\'t start audio. Try again.</string>
+    <string name="ios_lid_failed">Couldn\'t load on-device language detection: speech already in the target language will still be sent.</string>
+    <string name="ios_mic_note">The iPhone\'s own microphone is always used: iOS doesn\'t allow a Bluetooth headset mic together with the speaker.</string>
+    <string name="ios_headphone_note">Without headphones connected, translations play on the speaker.</string>
 </resources>

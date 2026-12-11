@@ -1,4 +1,5 @@
-"""Sinh res/values{,-vi,-zh-rCN}/strings.xml. Cột: tên, tiếng Việt, tiếng Anh, tiếng Trung (None = giống tiếng Anh)."""
+"""Sinh res/values{,-vi,-zh-rCN}/strings.xml (Android: service, engine) và shared/.../text/S.kt (giao diện dùng chung
+Android + iPhone) từ cùng một bảng. Cột: tên, tiếng Việt, tiếng Anh, tiếng Trung (None = giống tiếng Anh)."""
 import os, sys
 from xml.sax.saxutils import escape
 
@@ -302,6 +303,12 @@ S = [
     ("debug_stats", "Đã ghi %1$d đoạn · %2$.1f MB", "%1$d segments recorded · %2$.1f MB", "已录 %1$d 段 · %2$.1f MB"),
     ("debug_clear", "Xóa bản ghi", "Delete recordings", "删除录音"),
     ("status_debug_rec", "● đang ghi gỡ lỗi", "● debug recording", "● 调试录音中"),
+    # --- bản iPhone ---
+    ("ios_no_mic", "Chưa cho phép micro: mở Cài đặt của iPhone > expanda > Micro.", "Microphone access is off: open iPhone Settings > expanda > Microphone.", "未允许使用麦克风：请打开 iPhone 设置 > expanda > 麦克风。"),
+    ("ios_audio_failed", "Không mở được âm thanh. Thử lại.", "Couldn't start audio. Try again.", "无法启动音频，请重试。"),
+    ("ios_lid_failed", "Không nạp được bộ nhận diện ngôn ngữ trên máy: câu đã ở ngôn ngữ đích vẫn bị gửi đi dịch.", "Couldn't load on-device language detection: speech already in the target language will still be sent.", "无法加载本机语言识别：已是目标语言的语音仍会被发送翻译。"),
+    ("ios_mic_note", "iPhone luôn thu bằng micro của máy: iOS không cho dùng micro tai nghe Bluetooth cùng lúc với loa ngoài.", "The iPhone's own microphone is always used: iOS doesn't allow a Bluetooth headset mic together with the speaker.", "始终使用 iPhone 自带麦克风：iOS 不允许蓝牙耳机麦克风与扬声器同时使用。"),
+    ("ios_headphone_note", "Chưa nối tai nghe thì bản dịch phát ra loa ngoài.", "Without headphones connected, translations play on the speaker.", "未连接耳机时，译文从扬声器播放。"),
 ]
 
 def esc(t):
@@ -319,4 +326,17 @@ for folder, col in (("values", 2), ("values-vi", 1), ("values-zh-rCN", 3)):
         lines.append(f'    <string name="{name}"{attrs}>{esc(text)}</string>')
     lines.append("</resources>")
     open(f"{res}/{folder}/strings.xml", "w").write("\n".join(lines) + "\n")
+
+def kt(t):
+    return '"' + t.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("\n", "\\n") + '"'
+
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+out = os.path.join(root, "shared/src/commonMain/kotlin/app/etranslator/text/S.kt")
+lines = ["package app.etranslator.text", "", "/** Chuỗi giao diện 3 ngôn ngữ. Sinh bởi tools/gen_strings.py; không sửa tay. */",
+         "@Suppress(\"EnumEntryName\")", "enum class S(val vi: String, val en: String, val zh: String) {"]
+for name, vi, en, zh in S:
+    en = en if en is not None else vi
+    lines.append(f"    {name}({kt(vi)}, {kt(en)}, {kt(zh if zh is not None else en)}),")
+lines.append("}")
+open(out, "w").write("\n".join(lines) + "\n")
 print(len(S), "strings")

@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import app.etranslator.account.googleIdToken
 import app.etranslator.data.SettingsStore
 import app.etranslator.ui.AuthScreen
 import app.etranslator.ui.ExpandaTheme
@@ -35,7 +36,7 @@ class MainActivity : ComponentActivity() {
                 // Đăng xuất (hoặc máy chủ thu hồi token) giữa chừng: dừng dịch.
                 LaunchedEffect(session == null) { if (session == null) engine.stop() }
                 if (session == null) {
-                    AuthScreen(account)
+                    AuthScreen(account, googleIdToken = { googleIdToken(context) })
                 } else if (showSettings) {
                     BackHandler { showSettings = false }
                     SettingsScreen(store, account, onClose = { showSettings = false })

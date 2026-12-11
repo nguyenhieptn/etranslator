@@ -29,8 +29,7 @@ class UiLanguage(context: Context) {
     }
 
     companion object {
-        /** Tên ngôn ngữ viết bằng chính ngôn ngữ đó, để ai cũng nhận ra. */
-        val OPTIONS = listOf("vi" to "Tiếng Việt", "en" to "English", "zh-CN" to "简体中文")
+        val OPTIONS = UI_LANGUAGES
 
         /** Lần đầu sau khi có đa ngôn ngữ: giữ giao diện tiếng Việt như trước (người dùng đổi được). */
         fun initDefault(context: Context) {

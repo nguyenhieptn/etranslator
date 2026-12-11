@@ -34,15 +34,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.etranslator.R
 import app.etranslator.data.Glossary
 import app.etranslator.data.GlossaryStore
 import app.etranslator.data.domainLabel
 import app.etranslator.data.langName
+import app.etranslator.text.S
 
 /**
  * Sửa mô tả lĩnh vực và bảng thuật ngữ. Lưu ngay khi đổi (không cần bấm Lưu).
@@ -83,7 +81,7 @@ fun GlossaryContent(
     onSelect: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val lang = LocalUiLang.current
     var domainId by rememberSaveable { mutableStateOf(selected) }
     var personal by rememberSaveable { mutableStateOf(false) }
     val dirs = listOf(theirLang to myLang, myLang to theirLang).distinct().filter { it.first != it.second }
@@ -101,9 +99,9 @@ fun GlossaryContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.glossary_title)) },
+                title = { Text(str(S.glossary_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back)) }
+                    IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = str(S.action_back)) }
                 },
             )
         },
@@ -113,27 +111,27 @@ fun GlossaryContent(
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Hint(stringResource(R.string.glossary_intro), Modifier.padding(horizontal = 4.dp))
+            Hint(str(S.glossary_intro), Modifier.padding(horizontal = 4.dp))
 
-            SectionCard(stringResource(R.string.domain)) {
-                Chips(null, g.domains.map { it.id to domainLabel(context, it) }, domainId) {
+            SectionCard(str(S.domain)) {
+                Chips(null, g.domains.map { it.id to domainLabel(lang, it) }, domainId) {
                     domainId = it
                     personal = false
                     onSelect(it) // lĩnh vực đang xem trở thành lĩnh vực đang dùng (lưu khi bấm Lưu ở Cài đặt)
                 }
-                Field(stringResource(R.string.domain_desc_label), domain.description, stringResource(R.string.domain_desc_hint), singleLine = false) {
+                Field(str(S.domain_desc_label), domain.description, str(S.domain_desc_hint), singleLine = false) {
                     onUpdate(g.withDomain(domain.copy(description = it)))
                 }
             }
 
-            SectionCard(stringResource(R.string.terms_section)) {
-                Chips(stringResource(R.string.table), listOf(false to domainLabel(context, domain), true to stringResource(R.string.personal_table)), personal) { personal = it }
+            SectionCard(str(S.terms_section)) {
+                Chips(str(S.table), listOf(false to domainLabel(lang, domain), true to str(S.personal_table)), personal) { personal = it }
                 if (dirs.size > 1) {
-                    Chips(stringResource(R.string.direction), dirs.mapIndexed { i, (a, b) -> i to "${langName(context, a)} → ${langName(context, b)}" }, dirIndex) {
+                    Chips(str(S.direction), dirs.mapIndexed { i, (a, b) -> i to "${langName(lang, a)} → ${langName(lang, b)}" }, dirIndex) {
                         dirIndex = it
                     }
                 }
-                Hint(stringResource(R.string.terms_count, terms.size, langName(context, src), langName(context, tgt)))
+                Hint(str(S.terms_count, terms.size, langName(LocalUiLang.current, src), langName(LocalUiLang.current, tgt)))
 
                 AddTerm(src, tgt) { a, b -> setTerms(terms + (a to b)) }
 
@@ -145,7 +143,7 @@ fun GlossaryContent(
                                 Text(a, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                 Text(b, Modifier.weight(1f).padding(end = 4.dp), style = MaterialTheme.typography.bodyLarge)
                                 IconButton(onClick = { setTerms(terms - a) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_term, a))
+                                    Icon(Icons.Default.Delete, contentDescription = str(S.delete_term, a))
                                 }
                             }
                         }
@@ -158,7 +156,7 @@ fun GlossaryContent(
                     OutlinedButton(
                         onClick = { onUpdate(g.withDomain(Glossary.defaults.domain(domain.id))) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) { Text(stringResource(R.string.reset_domain, domainLabel(context, domain))) }
+                    ) { Text(str(S.reset_domain, domainLabel(lang, domain))) }
                 }
             }
         }
@@ -170,27 +168,27 @@ private fun AddTerm(src: String, tgt: String, onAdd: (String, String) -> Unit) {
     var a by rememberSaveable { mutableStateOf("") }
     var b by rememberSaveable { mutableStateOf("") }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(a, { a = it }, Modifier.weight(1f), label = { Text(langName(LocalContext.current, src)) }, singleLine = true)
-        OutlinedTextField(b, { b = it }, Modifier.weight(1f), label = { Text(langName(LocalContext.current, tgt)) }, singleLine = true)
+        OutlinedTextField(a, { a = it }, Modifier.weight(1f), label = { Text(langName(LocalUiLang.current, src)) }, singleLine = true)
+        OutlinedTextField(b, { b = it }, Modifier.weight(1f), label = { Text(langName(LocalUiLang.current, tgt)) }, singleLine = true)
     }
     Button(
         onClick = { onAdd(a.trim(), b.trim()); a = ""; b = "" },
         enabled = a.isNotBlank() && b.isNotBlank(),
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) { Text(stringResource(R.string.add_term)) }
+    ) { Text(str(S.add_term)) }
 }
 
 @Composable
 private fun BulkPaste(onAdd: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     var text by rememberSaveable { mutableStateOf("") }
-    Disclosure(stringResource(R.string.bulk_paste), open) { open = !open }
+    Disclosure(str(S.bulk_paste), open) { open = !open }
     if (!open) return
     OutlinedTextField(
         text, { text = it }, Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.bulk_label)) },
+        label = { Text(str(S.bulk_label)) },
         placeholder = { Text("报价 = báo giá\n交期 = thời gian giao hàng") },
         minLines = 4,
     )
-    Button(onClick = { onAdd(text); text = ""; open = false }, enabled = text.isNotBlank()) { Text(stringResource(R.string.bulk_add)) }
+    Button(onClick = { onAdd(text); text = ""; open = false }, enabled = text.isNotBlank()) { Text(str(S.bulk_add)) }
 }

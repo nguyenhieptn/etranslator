@@ -34,6 +34,7 @@ import app.etranslator.qwen.OkHttpWs
 import app.etranslator.qwen.QwenSession
 import app.etranslator.qwen.SessionConfig
 import app.etranslator.qwen.Usage
+import app.etranslator.text.UiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
@@ -55,41 +56,6 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-
-
-/** Ai đang nói. ME: tôi nói -> dịch sang tiếng của họ, phát loa ngoài. THEM: họ nói -> dịch sang tiếng tôi, phát tai nghe. */
-enum class Direction { ME, THEM }
-
-data class Entry(
-    val key: Long,
-    val direction: Direction,
-    val sourceId: String? = null,
-    val transId: String? = null,
-    val source: String = "",
-    val translation: String = "",
-    /** Câu gốc đã ở ngôn ngữ đích: không phát bản dịch, chỉ hiện mờ câu gốc. */
-    val skipped: Boolean = false,
-)
-
-data class UiState(
-    val running: Boolean = false,
-    val active: Direction? = null,
-    val links: Map<Direction, Link> = emptyMap(),
-    /** Lý do kỹ thuật của lần rớt kết nối gần nhất, theo chiều; chỉ có trong lúc đang nối lại. */
-    val linkNotes: Map<Direction, String> = emptyMap(),
-    val entries: List<Entry> = emptyList(),
-    val error: String? = null,
-    val costUsd: Double = 0.0,
-    /** Ngôn ngữ nói gần nhất mà bộ nhận diện trên máy nghe được, và có bị chặn không. */
-    val heardLang: String? = null,
-    val heardDropped: Boolean = false,
-    /** Tổng số giây âm thanh bị chặn trên máy (không gửi, không tốn token). */
-    val droppedSec: Int = 0,
-    /** Micro đang nghe thấy giọng người và đang gửi đi (false = đang chờ, không tốn token). */
-    val hearing: Boolean = false,
-    /** Đang ghi âm gỡ lỗi (Cài đặt > Gỡ lỗi). */
-    val recording: Boolean = false,
-)
 
 private const val HOLD_MS = 900L
 /** Báo mức dùng cho máy chủ expanda mỗi 30 s khi đang dịch: hết phút thì bị dừng muộn nhất ~30 s. */
@@ -181,7 +147,7 @@ class TranslatorEngine(private val app: Context, private val account: Account) {
         if (!viaAccount && s.apiKey.isBlank()) {
             return fail(
                 if (s.engine == Engine.LIVE_TRANSLATE) app.getString(R.string.err_not_signed_in)
-                else app.getString(R.string.err_no_key, app.getString(s.engine.label))
+                else app.getString(R.string.err_no_key, UiText.get(s.engine.label))
             )
         }
         auth = if (viaAccount) account::qwenAuth else {

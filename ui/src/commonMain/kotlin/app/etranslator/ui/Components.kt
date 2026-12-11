@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -59,11 +58,11 @@ import androidx.compose.ui.unit.dp
 import app.etranslator.data.LANGUAGES
 
 /** false khi thẻ nằm trong trang con của Cài đặt: thanh trên cùng đã có tên mục, không lặp lại tiêu đề thẻ. */
-internal val LocalShowSectionTitle = androidx.compose.runtime.compositionLocalOf { true }
+val LocalShowSectionTitle = androidx.compose.runtime.compositionLocalOf { true }
 
 /** Một nhóm cài đặt: tiêu đề phía trên, nội dung trong thẻ trắng (Than ở giao diện tối) có viền mảnh, không đổ bóng. */
 @Composable
-internal fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (LocalShowSectionTitle.current) Text(
@@ -84,12 +83,12 @@ internal fun SectionCard(title: String, content: @Composable ColumnScope.() -> U
 
 /** Tiêu đề nhỏ của một cụm tùy chọn bên trong thẻ. */
 @Composable
-internal fun GroupTitle(text: String) {
+fun GroupTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall)
 }
 
 @Composable
-internal fun Hint(text: String, modifier: Modifier = Modifier, center: Boolean = false) {
+fun Hint(text: String, modifier: Modifier = Modifier, center: Boolean = false) {
     Text(
         text, modifier,
         style = MaterialTheme.typography.bodySmall,
@@ -99,7 +98,7 @@ internal fun Hint(text: String, modifier: Modifier = Modifier, center: Boolean =
 }
 
 @Composable
-internal fun Field(label: String, value: String, hint: String?, singleLine: Boolean = true, onChange: (String) -> Unit) {
+fun Field(label: String, value: String, hint: String?, singleLine: Boolean = true, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -112,7 +111,7 @@ internal fun Field(label: String, value: String, hint: String?, singleLine: Bool
 
 /** Chọn một trong vài giá trị: các nhãn hình viên thuốc; nhãn đang chọn đảo màu (đen trên sáng, trắng trên tối). */
 @Composable
-internal fun <T> Chips(label: String?, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+fun <T> Chips(label: String?, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (label != null) Text(label, style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -141,7 +140,7 @@ private fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
 
 /** Bật/tắt một tùy chọn; chạm cả dòng đều được. */
 @Composable
-internal fun Toggle(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun Toggle(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
@@ -156,7 +155,7 @@ internal fun Toggle(title: String, subtitle: String, checked: Boolean, onChange:
 
 /** Hai (hoặc vài) lựa chọn ngang hàng trong một rãnh bo tròn; lựa chọn hiện tại là viên đảo màu. */
 @Composable
-internal fun <T> Segmented(
+fun <T> Segmented(
     options: List<Pair<T, String>>,
     selected: T,
     modifier: Modifier = Modifier,
@@ -193,7 +192,7 @@ internal fun <T> Segmented(
 
 /** Nhãn bấm để mở danh sách chọn (cặp ngôn ngữ, lĩnh vực). */
 @Composable
-internal fun SelectChip(text: String, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun SelectChip(text: String, description: String, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
@@ -214,7 +213,7 @@ internal fun SelectChip(text: String, description: String, enabled: Boolean = tr
 
 /** Danh sách thả xuống theo thương hiệu: nền thẻ, viền mảnh, không đổ bóng. */
 @Composable
-internal fun BrandMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun BrandMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     DropdownMenu(
         expanded = expanded,
@@ -229,7 +228,7 @@ internal fun BrandMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Compo
 
 /** Tiêu đề một nhóm trong danh sách thả xuống (không bấm được). */
 @Composable
-internal fun MenuLabel(text: String) {
+fun MenuLabel(text: String) {
     Text(
         text,
         Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp).semantics { heading() },
@@ -240,7 +239,7 @@ internal fun MenuLabel(text: String) {
 
 /** Một mục chọn trong danh sách thả xuống: mục đang chọn có dấu tích ở đầu, không chỉ dựa vào độ đậm của chữ. */
 @Composable
-internal fun CheckItem(text: String, selected: Boolean, onClick: () -> Unit) {
+fun CheckItem(text: String, selected: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text(text, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal) },
         onClick = onClick,
@@ -253,7 +252,7 @@ internal fun CheckItem(text: String, selected: Boolean, onClick: () -> Unit) {
 
 /** Dòng bấm để mở/đóng phần nội dung phụ (Nâng cao, Dán nhiều dòng). */
 @Composable
-internal fun Disclosure(label: String, open: Boolean, onToggle: () -> Unit) {
+fun Disclosure(label: String, open: Boolean, onToggle: () -> Unit) {
     val turn by animateFloatAsState(if (open) 0f else -90f, label = "disclosure")
     Row(
         Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onToggle).heightIn(min = 48.dp).padding(end = 12.dp),
@@ -270,7 +269,7 @@ internal fun Disclosure(label: String, open: Boolean, onToggle: () -> Unit) {
  * (màu chức năng chỉ dùng cho trạng thái, luôn kèm hình và chữ).
  */
 @Composable
-internal fun Notice(text: String, action: String, isError: Boolean = false, onAction: () -> Unit) {
+fun Notice(text: String, action: String, isError: Boolean = false, onAction: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
         color = colors.surfaceContainerLow,
@@ -290,4 +289,4 @@ internal fun Notice(text: String, action: String, isError: Boolean = false, onAc
 }
 
 @Composable
-internal fun languages(): List<Pair<String, String>> = LANGUAGES.map { (code, res) -> code to stringResource(res) }
+fun languages(): List<Pair<String, String>> = LANGUAGES.map { (code, res) -> code to str(res) }

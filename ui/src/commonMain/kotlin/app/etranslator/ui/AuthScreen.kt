@@ -1,7 +1,9 @@
 package app.etranslator.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,33 +11,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.foundation.BorderStroke
-import app.etranslator.account.googleIdToken
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,20 +39,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import app.etranslator.R
+import androidx.compose.ui.unit.sp
 import app.etranslator.account.Account
 import app.etranslator.account.ApiError
 import app.etranslator.account.text
+import app.etranslator.text.S
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -76,11 +72,11 @@ data class AuthFields(
 
 /**
  * Màn đăng nhập / đăng ký, hiện khi chưa có tài khoản trên máy. Đăng nhập xong [Account.session] có giá trị
- * và MainActivity chuyển sang màn Dịch.
+ * và app chuyển sang màn Dịch. [googleIdToken]: mở đăng nhập Google của nền tảng, null = người dùng đóng.
  */
 @Composable
-fun AuthScreen(account: Account) {
-    val context = LocalContext.current
+fun AuthScreen(account: Account, googleIdToken: suspend () -> String?) {
+    val lang = LocalUiLang.current
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableStateOf(AuthStep.LOGIN) }
     var f by remember { mutableStateOf(AuthFields()) }
@@ -101,7 +97,7 @@ fun AuthScreen(account: Account) {
                 block()
             } catch (e: ApiError) {
                 if (e.code == "wait_before_resend") resendIn = e.retryAfter ?: 60
-                error = e.text(context)
+                error = e.text(lang)
             } finally {
                 busy = false
             }
@@ -153,7 +149,7 @@ fun AuthScreen(account: Account) {
             }
         },
         onReset = { run { account.reset(f.email.trim(), f.code.trim(), f.password) } },
-        onGoogle = { run { googleIdToken(context)?.let { account.google(it) } } },
+        onGoogle = { run { googleIdToken()?.let { account.google(it) } } },
     )
 }
 
@@ -188,73 +184,73 @@ fun AuthContent(
         ) {
             Lockup(symbolSize = 52.dp)
             Spacer(Modifier.height(8.dp))
-            Hint(stringResource(R.string.auth_tagline), center = true)
+            Hint(str(S.auth_tagline), center = true)
             Spacer(Modifier.height(36.dp))
             Column(
                 Modifier.widthIn(max = 440.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val title = when (step) {
-                    AuthStep.LOGIN -> R.string.auth_login_title
-                    AuthStep.REGISTER -> R.string.auth_register_title
-                    AuthStep.VERIFY -> R.string.auth_verify_title
-                    AuthStep.FORGOT, AuthStep.RESET -> R.string.auth_forgot_title
+                    AuthStep.LOGIN -> S.auth_login_title
+                    AuthStep.REGISTER -> S.auth_register_title
+                    AuthStep.VERIFY -> S.auth_verify_title
+                    AuthStep.FORGOT, AuthStep.RESET -> S.auth_forgot_title
                 }
-                Text(stringResource(title), style = MaterialTheme.typography.headlineSmall)
+                Text(str(title), style = MaterialTheme.typography.headlineSmall)
                 when (step) {
                     AuthStep.LOGIN -> {
-                        Input(stringResource(R.string.auth_login_field), f.login, KeyboardType.Email) { onFields(f.copy(login = it)) }
-                        PasswordInput(stringResource(R.string.auth_password), f.password, done = onLogin) { onFields(f.copy(password = it)) }
+                        Input(str(S.auth_login_field), f.login, KeyboardType.Email) { onFields(f.copy(login = it)) }
+                        PasswordInput(str(S.auth_password), f.password, done = onLogin) { onFields(f.copy(password = it)) }
                         ErrorText(error)
-                        Primary(stringResource(R.string.auth_login_btn), busy, f.login.isNotBlank() && f.password.isNotEmpty(), onLogin)
-                        Link(stringResource(R.string.auth_forgot)) { onGo(AuthStep.FORGOT) }
+                        Primary(str(S.auth_login_btn), busy, f.login.isNotBlank() && f.password.isNotEmpty(), onLogin)
+                        Link(str(S.auth_forgot)) { onGo(AuthStep.FORGOT) }
                         GoogleButton(busy, onGoogle)
-                        Link(stringResource(R.string.auth_to_register)) { onGo(AuthStep.REGISTER) }
+                        Link(str(S.auth_to_register)) { onGo(AuthStep.REGISTER) }
                     }
                     AuthStep.REGISTER -> {
-                        Input(stringResource(R.string.auth_username), f.username, KeyboardType.Ascii, stringResource(R.string.auth_username_hint)) {
+                        Input(str(S.auth_username), f.username, KeyboardType.Ascii, str(S.auth_username_hint)) {
                             onFields(f.copy(username = it.lowercase()))
                         }
-                        Input(stringResource(R.string.auth_email), f.email, KeyboardType.Email, stringResource(R.string.auth_email_hint)) {
+                        Input(str(S.auth_email), f.email, KeyboardType.Email, str(S.auth_email_hint)) {
                             onFields(f.copy(email = it))
                         }
-                        PasswordInput(stringResource(R.string.auth_password), f.password, stringResource(R.string.auth_password_hint), onRegister) {
+                        PasswordInput(str(S.auth_password), f.password, str(S.auth_password_hint), onRegister) {
                             onFields(f.copy(password = it))
                         }
-                        Hint(stringResource(R.string.auth_china_hint))
+                        Hint(str(S.auth_china_hint))
                         ErrorText(error)
                         Primary(
-                            stringResource(R.string.auth_register_btn), busy,
+                            str(S.auth_register_btn), busy,
                             f.username.isNotBlank() && f.email.isNotBlank() && f.password.length >= 8, onRegister,
                         )
-                        Link(stringResource(R.string.auth_to_login)) { onGo(AuthStep.LOGIN) }
+                        Link(str(S.auth_to_login)) { onGo(AuthStep.LOGIN) }
                     }
                     AuthStep.VERIFY -> {
-                        Text(stringResource(R.string.auth_verify_text, f.email), style = MaterialTheme.typography.bodyMedium)
+                        Text(str(S.auth_verify_text, f.email), style = MaterialTheme.typography.bodyMedium)
                         CodeInput(f.code, onVerify) { onFields(f.copy(code = it)) }
                         ErrorText(error)
-                        Primary(stringResource(R.string.auth_verify_btn), busy, f.code.length == 6, onVerify)
+                        Primary(str(S.auth_verify_btn), busy, f.code.length == 6, onVerify)
                         Resend(resendIn, busy, onSendCode)
-                        Link(stringResource(R.string.auth_to_login)) { onGo(AuthStep.LOGIN) }
+                        Link(str(S.auth_to_login)) { onGo(AuthStep.LOGIN) }
                     }
                     AuthStep.FORGOT -> {
-                        Text(stringResource(R.string.auth_forgot_text), style = MaterialTheme.typography.bodyMedium)
-                        Input(stringResource(R.string.auth_email), f.email, KeyboardType.Email) { onFields(f.copy(email = it)) }
+                        Text(str(S.auth_forgot_text), style = MaterialTheme.typography.bodyMedium)
+                        Input(str(S.auth_email), f.email, KeyboardType.Email) { onFields(f.copy(email = it)) }
                         ErrorText(error)
-                        Primary(stringResource(R.string.auth_send_code), busy, f.email.isNotBlank(), onSendCode)
-                        Link(stringResource(R.string.auth_to_login)) { onGo(AuthStep.LOGIN) }
+                        Primary(str(S.auth_send_code), busy, f.email.isNotBlank(), onSendCode)
+                        Link(str(S.auth_to_login)) { onGo(AuthStep.LOGIN) }
                     }
                     AuthStep.RESET -> {
-                        Text(stringResource(R.string.auth_verify_text, f.email), style = MaterialTheme.typography.bodyMedium)
+                        Text(str(S.auth_verify_text, f.email), style = MaterialTheme.typography.bodyMedium)
                         CodeInput(f.code, null) { onFields(f.copy(code = it)) }
-                        PasswordInput(stringResource(R.string.auth_new_password), f.password, stringResource(R.string.auth_password_hint), onReset) {
+                        PasswordInput(str(S.auth_new_password), f.password, str(S.auth_password_hint), onReset) {
                             onFields(f.copy(password = it))
                         }
-                        Hint(stringResource(R.string.auth_reset_note))
+                        Hint(str(S.auth_reset_note))
                         ErrorText(error)
-                        Primary(stringResource(R.string.auth_reset_btn), busy, f.code.length == 6 && f.password.length >= 8, onReset)
+                        Primary(str(S.auth_reset_btn), busy, f.code.length == 6 && f.password.length >= 8, onReset)
                         Resend(resendIn, busy, onSendCode)
-                        Link(stringResource(R.string.auth_to_login)) { onGo(AuthStep.LOGIN) }
+                        Link(str(S.auth_to_login)) { onGo(AuthStep.LOGIN) }
                     }
                 }
             }
@@ -289,7 +285,7 @@ private fun PasswordInput(label: String, value: String, hint: String? = null, do
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { done?.invoke() }),
         trailingIcon = {
             TextButton(onClick = { visible = !visible }) {
-                Text(stringResource(if (visible) R.string.auth_hide_password else R.string.auth_show_password))
+                Text(str(if (visible) S.auth_hide_password else S.auth_show_password))
             }
         },
         modifier = Modifier.fillMaxWidth(),
@@ -301,7 +297,7 @@ private fun CodeInput(value: String, done: (() -> Unit)?, onChange: (String) -> 
     OutlinedTextField(
         value = value,
         onValueChange = { v -> onChange(v.filter(Char::isDigit).take(6)) },
-        label = { Text(stringResource(R.string.auth_code)) },
+        label = { Text(str(S.auth_code)) },
         singleLine = true,
         textStyle = MaterialTheme.typography.headlineSmall,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = if (done != null) ImeAction.Done else ImeAction.Next),
@@ -328,7 +324,7 @@ private fun GoogleButton(busy: Boolean, onClick: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
         Text(
-            stringResource(R.string.auth_or), Modifier.padding(horizontal = 12.dp),
+            str(S.auth_or), Modifier.padding(horizontal = 12.dp),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
@@ -344,9 +340,9 @@ private fun GoogleButton(busy: Boolean, onClick: (() -> Unit)?) {
         ),
         border = BorderStroke(1.dp, if (dark) Color(0xFF8E918F) else Color(0xFF747775)),
     ) {
-        Icon(painterResource(R.drawable.ic_google_g), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
+        Icon(Vectors.GoogleG, contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Text(stringResource(R.string.auth_google), fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Text(str(S.auth_google), fontWeight = FontWeight.Medium, fontSize = 15.sp)
     }
 }
 
@@ -366,6 +362,6 @@ private fun Link(text: String, onClick: () -> Unit) {
 @Composable
 private fun Resend(resendIn: Int, busy: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick, enabled = resendIn <= 0 && !busy, modifier = Modifier.fillMaxWidth()) {
-        Text(if (resendIn > 0) stringResource(R.string.auth_resend_in, resendIn) else stringResource(R.string.auth_resend))
+        Text(if (resendIn > 0) str(S.auth_resend_in, resendIn) else str(S.auth_resend))
     }
 }

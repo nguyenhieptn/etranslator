@@ -1,16 +1,16 @@
 package app.etranslator.ui
 
-import android.icu.text.Transliterator
+
 
 /**
  * Pinyin có dấu thanh cho chữ Hán, chạy offline, không thêm thư viện:
  * 1. Bảng [WORDS] sửa cách đọc các từ đa âm thông dụng (khớp từ dài nhất trước).
- * 2. Phần còn lại dùng ICU có sẵn trong Android ("Han-Latin"), vốn chỉ chọn cách đọc phổ biến nhất của từng chữ
+ * 2. Phần còn lại dùng ICU có sẵn trong máy (Android: android.icu, iOS: CFStringTransform) ("Han-Latin"), vốn chỉ chọn cách đọc phổ biến nhất của từng chữ
  *    nên hay sai từ đa âm (银行 → yín xíng, 便宜 → biàn yí, 觉得 → jué dé).
  * Không áp dụng biến điệu (一, 不 đổi thanh theo chữ sau) trừ các từ có trong bảng.
  */
 object Pinyin {
-    private val icu: Transliterator? by lazy { runCatching { Transliterator.getInstance("Han-Latin") }.getOrNull() }
+    private val icu by lazy { hanLatin() }
 
     fun hasHan(text: String) = text.any(::isHan)
 
@@ -20,17 +20,17 @@ object Pinyin {
     fun of(text: String): String? {
         if (!hasHan(text)) return null
         val t = icu ?: return null
-        return convert(text) { run -> synchronized(t) { t.transliterate(run) } }
+        return convert(text, t)
     }
 
     /** Tách theo bảng từ, phần còn lại qua [fallback] (ICU); tách riêng để kiểm thử trên JVM. */
-    internal fun convert(text: String, fallback: (String) -> String): String {
+    fun convert(text: String, fallback: (String) -> String): String {
         val out = StringBuilder()
         val pending = StringBuilder()
         fun flush() {
             if (pending.isEmpty()) return
             out.append(' ').append(fallback(pending.toString())).append(' ')
-            pending.setLength(0)
+            pending.clear()
         }
         var i = 0
         while (i < text.length) {

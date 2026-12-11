@@ -129,7 +129,7 @@ class PlayStore(private val context: Context, private val account: Account) {
             EventLog.log("play", "credited $productId")
         } catch (e: ApiError) {
             EventLog.log("play", "server ${e.code}")
-            _event.value = if (e.code == "purchase_pending") Event.Pending else Event.Failed(e.text(context))
+            _event.value = if (e.code == "purchase_pending") Event.Pending else Event.Failed(e.text())
         }
     }
 }

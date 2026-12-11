@@ -35,8 +35,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -44,7 +42,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import app.etranslator.R
+import app.etranslator.text.S
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -63,11 +62,11 @@ class BubbleShape(private val radius: Dp, private val tail: Dp, private val tail
         val d = 2 * r
         val center = Offset(r, h - r)
         fun onArc(deg: Float, reach: Float = 1f): Offset {
-            val t = Math.toRadians(deg.toDouble())
+            val t = deg.toDouble() * PI / 180
             return Offset(center.x + r * reach * cos(t).toFloat(), center.y + r * reach * sin(t).toFloat())
         }
         // Mũi đuôi nằm ở đáy khung, theo hướng TAIL_TIP tính từ tâm góc bo; không để lọt ra ngoài mép bên.
-        val reach = (r + drop) / (r * sin(Math.toRadians(TAIL_TIP.toDouble())).toFloat())
+        val reach = (r + drop) / (r * sin(TAIL_TIP * PI / 180).toFloat())
         val tip = onArc(TAIL_TIP, reach).let { Offset(it.x.coerceAtLeast(r * TIP_ROUNDING), it.y) }
         val from = onArc(TAIL_FROM)
         val to = onArc(TAIL_TO)
@@ -116,10 +115,10 @@ class BubbleShape(private val radius: Dp, private val tail: Dp, private val tail
 @Composable
 fun Lockup(modifier: Modifier = Modifier, symbolSize: Dp = 30.dp) {
     val colors = MaterialTheme.colorScheme
-    val name = stringResource(R.string.app_name)
+    val name = str(S.app_name)
     val ascender = symbolSize / 1.8f
-    val symbol = painterResource(R.drawable.ic_expanda_symbol)
-    val wordmark = painterResource(R.drawable.ic_expanda_wordmark)
+    val symbol = Vectors.Symbol
+    val wordmark = Vectors.Wordmark
     Row(
         modifier.semantics(mergeDescendants = true) { contentDescription = name; heading() },
         verticalAlignment = Alignment.CenterVertically,
@@ -135,7 +134,7 @@ fun Lockup(modifier: Modifier = Modifier, symbolSize: Dp = 30.dp) {
         Spacer(Modifier.width(symbolSize * 0.19f))
         Image(
             wordmark, contentDescription = null,
-            Modifier.height(ascender * 1.3f).aspectRatio(wordmark.intrinsicSize.width / wordmark.intrinsicSize.height),
+            Modifier.height(ascender * 1.3f).aspectRatio(wordmark.defaultWidth / wordmark.defaultHeight),
             colorFilter = ColorFilter.tint(colors.onBackground),
         )
     }

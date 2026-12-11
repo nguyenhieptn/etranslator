@@ -2,13 +2,11 @@ package app.etranslator.ui
 
 import android.app.UiModeManager
 import android.content.Context
-import androidx.annotation.StringRes
-import app.etranslator.R
 
-enum class ThemeMode(@StringRes val label: Int, val nightMode: Int) {
-    SYSTEM(R.string.theme_system, UiModeManager.MODE_NIGHT_AUTO),
-    LIGHT(R.string.theme_light, UiModeManager.MODE_NIGHT_NO),
-    DARK(R.string.theme_dark, UiModeManager.MODE_NIGHT_YES),
+private val ThemeMode.nightMode get() = when (this) {
+    ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+    ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
+    ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
 }
 
 /**

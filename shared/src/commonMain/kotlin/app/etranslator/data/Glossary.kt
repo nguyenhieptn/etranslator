@@ -1,7 +1,7 @@
 package app.etranslator.data
 
-import android.content.Context
-import app.etranslator.R
+import app.etranslator.text.S
+import app.etranslator.text.text
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -9,7 +9,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import java.io.File
 
 /**
  * Lĩnh vực dịch và bảng thuật ngữ.
@@ -95,33 +94,26 @@ data class Glossary(val domains: List<Domain>, val personal: Map<String, Map<Str
 }
 
 /** Tên hiển thị của lĩnh vực theo ngôn ngữ giao diện (tên trong [Domain] là tiếng Việt, dùng làm dự phòng). */
-fun domainLabel(context: Context, d: Domain): String {
+fun domainLabel(lang: String, d: Domain): String {
     val res = when (d.id) {
-        "general" -> R.string.domain_general
-        "trade" -> R.string.domain_trade
-        "it" -> R.string.domain_it
-        "machinery" -> R.string.domain_machinery
-        "academic" -> R.string.domain_academic
-        "medical" -> R.string.domain_medical
-        "legal" -> R.string.domain_legal
-        "finance" -> R.string.domain_finance
-        "custom" -> R.string.domain_custom
+        "general" -> S.domain_general
+        "trade" -> S.domain_trade
+        "it" -> S.domain_it
+        "machinery" -> S.domain_machinery
+        "academic" -> S.domain_academic
+        "medical" -> S.domain_medical
+        "legal" -> S.domain_legal
+        "finance" -> S.domain_finance
+        "custom" -> S.domain_custom
         else -> return d.name
     }
-    return context.getString(res)
+    return res.text(lang)
 }
 
-/** Lưu bảng thuật ngữ đã sửa vào files/glossary.json. */
-class GlossaryStore(context: Context) {
-    private val file = File(context.applicationContext.filesDir, "glossary.json")
-
-    fun load(): Glossary = Glossary.fromJson(runCatching { file.readText() }.getOrNull())
-
-    fun save(g: Glossary) {
-        val tmp = File(file.path + ".tmp")
-        tmp.writeText(g.toJson())
-        tmp.renameTo(file)
-    }
+/** Đọc/ghi bảng thuật ngữ đã sửa (một file JSON); [read] trả null khi chưa có. */
+class GlossaryStore(private val read: () -> String?, private val write: (String) -> Unit) {
+    fun load(): Glossary = Glossary.fromJson(read())
+    fun save(g: Glossary) = write(g.toJson())
 }
 
 /**
@@ -130,8 +122,8 @@ class GlossaryStore(context: Context) {
  */
 private object DefaultDomains {
     private fun domain(id: String, name: String, description: String, vararg zhVi: Pair<String, String>): Domain {
-        val forward = LinkedHashMap<String, String>().apply { zhVi.forEach { (k, v) -> putIfAbsent(k, v) } }
-        val backward = LinkedHashMap<String, String>().apply { zhVi.forEach { (k, v) -> putIfAbsent(v, k) } }
+        val forward = LinkedHashMap<String, String>().apply { zhVi.forEach { (k, v) -> if (k !in this) put(k, v) } }
+        val backward = LinkedHashMap<String, String>().apply { zhVi.forEach { (k, v) -> if (v !in this) put(v, k) } }
         return Domain(id, name, description, mapOf("zh>vi" to forward, "vi>zh" to backward))
     }
 

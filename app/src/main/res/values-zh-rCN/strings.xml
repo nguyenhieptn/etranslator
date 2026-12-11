@@ -273,4 +273,9 @@
     <string name="debug_stats">已录 %1$d 段 · %2$.1f MB</string>
     <string name="debug_clear">删除录音</string>
     <string name="status_debug_rec">● 调试录音中</string>
+    <string name="ios_no_mic">未允许使用麦克风：请打开 iPhone 设置 &gt; expanda &gt; 麦克风。</string>
+    <string name="ios_audio_failed">无法启动音频，请重试。</string>
+    <string name="ios_lid_failed">无法加载本机语言识别：已是目标语言的语音仍会被发送翻译。</string>
+    <string name="ios_mic_note">始终使用 iPhone 自带麦克风：iOS 不允许蓝牙耳机麦克风与扬声器同时使用。</string>
+    <string name="ios_headphone_note">未连接耳机时，译文从扬声器播放。</string>
 </resources>

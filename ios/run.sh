@@ -44,6 +44,7 @@ else
   TASK=linkDebugFrameworkIosArm64; SDK=iphoneos; DEST="id=$UDID"
 fi
 
+"$DIR/fetch_onnxruntime.sh" # ONNX Runtime cho các mô hình trên máy (chỉ tải lần đầu)
 echo "== Kotlin framework ($TASK)"
 "$REPO/gradlew" -q --console=plain -p "$REPO" ":ios:$TASK"
 echo "== Xcode project"

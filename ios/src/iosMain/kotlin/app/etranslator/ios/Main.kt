@@ -335,6 +335,8 @@ private fun StatusLine(st: EngineState, balance: Double?) {
     }
     val notes = buildList {
         if (st.running && link != Link.READY) st.linkNote?.let { add(it) }
+        if (st.running) st.heardLang?.let { add(Texts.heard(it, st.heardDropped)) }
+        if (st.droppedSec > 0) add(Texts.blockedSeconds(st.droppedSec))
         if (st.costUsd > 0) add("$" + ((st.costUsd * 100).toInt() / 100.0).toString())
         balance?.let { add("còn ${minutes(it)}") }
     }
@@ -376,8 +378,13 @@ private fun Transcript(st: EngineState, modifier: Modifier) {
                 Column(
                     Modifier.widthIn(max = 320.dp).background(bg, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
-                    if (line.source.isNotBlank()) Text(line.source, color = fg.copy(alpha = 0.7f), fontSize = 14.sp)
-                    if (line.translation.isNotBlank()) Text(line.translation, color = fg, fontSize = 19.sp)
+                    if (line.skipped) {
+                        // Câu đã ở ngôn ngữ đích (lớp 1): không đọc bản dịch, chỉ hiện mờ câu gốc.
+                        Text(line.source, color = fg.copy(alpha = 0.5f), fontSize = 15.sp)
+                    } else {
+                        if (line.source.isNotBlank()) Text(line.source, color = fg.copy(alpha = 0.7f), fontSize = 14.sp)
+                        if (line.translation.isNotBlank()) Text(line.translation, color = fg, fontSize = 19.sp)
+                    }
                 }
             }
         }

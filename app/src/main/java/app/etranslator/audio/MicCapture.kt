@@ -8,13 +8,12 @@ import android.media.audiofx.NoiseSuppressor
 import android.os.Process
 import android.os.SystemClock
 import kotlin.concurrent.thread
-import kotlin.math.sqrt
 
 /**
  * Thu mic ở 16 kHz PCM16 mono, phát ra từng khối 100 ms.
  * [device] != null: ép dùng micro đó (mic điện thoại hoặc tai nghe có dây).
  * [device] == null: theo thiết bị liên lạc hiện hành (mic tai nghe Bluetooth qua SCO).
- * Nếu bật [vad], chỉ phát khối khi có tiếng nói (kèm ~400 ms trước và [hangoverMs] sau).
+ * Nếu bật [vad], chỉ phát khối khi có tiếng nói (kèm ~600 ms trước và [hangoverMs] sau; [SpeechSegmenter], dùng chung với iOS).
  * Mỗi khi hết tiếng nói, gọi [onPause] với số ms có tiếng nói trong đoạn vừa gửi.
  * [detector] != null: nhận biết giọng người bằng Silero VAD; null: theo âm lượng so với ồn nền.
  * [noiseSuppressor]: bật bộ khử ồn có sẵn của Android trên luồng thu (nếu máy hỗ trợ).
@@ -58,11 +57,11 @@ class MicCapture(
         running = true
         worker = thread(name = "mic-capture") {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            val preRoll = ArrayDeque<ByteArray>()
-            var noise = 200.0
-            var lastSpeechAt = 0L
-            var speechChunks = 0
-            var sending = false
+            val segmenter = SpeechSegmenter(
+                hangoverMs, detector?.let { d -> d::isSpeech }, SystemClock::elapsedRealtime,
+                onChunk, onPause, onActivity,
+            )
+            seg = segmenter
             try {
                 rec.startRecording()
                 while (running) {
@@ -75,37 +74,7 @@ class MicCapture(
                     }
                     if (off < buf.size) break
                     onLevel(levelOf(buf))
-                    if (!vad) {
-                        onChunk(buf)
-                        continue
-                    }
-                    val level = rms(buf)
-                    val loud = level > maxOf(noise * 2.5, 120.0)
-                    val speech = detector?.isSpeech(buf) ?: loud
-                    // Nền ồn: tụt nhanh, và chỉ tăng chậm khi KHÔNG có tiếng nói (để câu dài không bị cắt).
-                    if (level < noise) noise = noise * 0.9 + level * 0.1
-                    else if (!loud) noise = noise * 0.98 + level * 0.02
-                    val now = SystemClock.elapsedRealtime()
-                    if (speech) {
-                        lastSpeechAt = now
-                        lastSpeech = now
-                        speechChunks++
-                    }
-                    if (now - lastSpeechAt <= hangoverMs) {
-                        if (!sending) onActivity(true)
-                        sending = true
-                        while (preRoll.isNotEmpty()) onChunk(preRoll.removeFirst())
-                        onChunk(buf)
-                    } else {
-                        if (sending) {
-                            sending = false
-                            onActivity(false)
-                            onPause(speechChunks * 100)
-                            speechChunks = 0
-                        }
-                        preRoll.addLast(buf)
-                        if (preRoll.size > PRE_ROLL_CHUNKS) preRoll.removeFirst()
-                    }
+                    if (!vad) onChunk(buf) else segmenter.feed(buf)
                 }
             } finally {
                 runCatching { rec.stop() }
@@ -116,9 +85,10 @@ class MicCapture(
         }
     }
 
+    @Volatile private var seg: SpeechSegmenter? = null
+
     /** Lần cuối VAD nghe thấy tiếng nói (elapsedRealtime, ms); 0 = chưa. Không bật VAD thì luôn 0. */
-    @Volatile var lastSpeech = 0L
-        private set
+    val lastSpeech: Long get() = seg?.lastSpeech ?: 0L
 
     /** Dừng và chờ luồng thu nhả micro (tối đa ~0,5 s) để có thể mở micro khác ngay sau đó. */
     fun stop() {
@@ -127,23 +97,11 @@ class MicCapture(
         worker = null
     }
 
-    private fun levelOf(pcm: ByteArray) = levelFromRms(rms(pcm))
-
-    private fun rms(pcm: ByteArray): Double {
-        var sum = 0.0
-        var i = 0
-        while (i < pcm.size) {
-            val s = (pcm[i].toInt() and 0xff) or (pcm[i + 1].toInt() shl 8)
-            sum += s.toDouble() * s
-            i += 2
-        }
-        return sqrt(sum / (pcm.size / 2))
-    }
+    private fun levelOf(pcm: ByteArray) = levelFromRms(SpeechSegmenter.rms16(pcm))
 
     private companion object {
         const val RATE = 16_000
         const val CHUNK_BYTES = 3_200 // 100 ms
-        const val PRE_ROLL_CHUNKS = 6 // Silero cần ~0,3 s mới báo có tiếng nói
     }
 }
 

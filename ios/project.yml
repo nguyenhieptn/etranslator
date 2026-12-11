@@ -15,6 +15,13 @@ targets:
     sources:
       - path: iosApp
         excludes: [Info.plist]
+      # Mô hình trên máy, dùng chung file với Android (Silero VAD, Whisper tiny, ECAPA; ~88 MB): bundle có lid/ và vad/.
+      - path: ../app/src/main/assets/lid
+        type: folder
+        buildPhase: resources
+      - path: ../app/src/main/assets/vad
+        type: folder
+        buildPhase: resources
     info:
       path: iosApp/Info.plist
       properties:
@@ -31,9 +38,10 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
-        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": $(SRCROOT)/build/bin/iosArm64/debugFramework
-        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": $(SRCROOT)/build/bin/iosSimulatorArm64/debugFramework
-        OTHER_LDFLAGS: [-framework, Expanda]
+        # ONNX Runtime 1.28.0 (framework tĩnh, ios/fetch_onnxruntime.sh) liên kết ở đây vì framework Kotlin cũng tĩnh.
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": [$(SRCROOT)/build/bin/iosArm64/debugFramework, $(SRCROOT)/../.deps/onnxruntime.xcframework/ios-arm64]
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": [$(SRCROOT)/build/bin/iosSimulatorArm64/debugFramework, $(SRCROOT)/../.deps/onnxruntime.xcframework/ios-arm64_x86_64-simulator]
+        OTHER_LDFLAGS: [-framework, Expanda, -framework, onnxruntime, -lc++, -weak_framework, CoreML]
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 schemes:
   expanda:

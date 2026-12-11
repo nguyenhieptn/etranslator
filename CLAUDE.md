@@ -85,7 +85,9 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
 ### Mã nguồn (`app/src/main/java/app/etranslator/`)
 - Mã dùng chung Android + iOS (Kotlin Multiplatform, chọn 09/12/2026): module `shared/` (`commonMain`, `androidMain`, `iosMain`).
   Đã chuyển: giao thức Qwen (`qwen/QwenSession.kt`, `Reconnect.kt`), API tài khoản (`account/AccountApi.kt`), lọc theo chữ và
-  tính đặc trưng âm thanh (`lang/LangFilter.kt`, `LangScorer.kt`, `WhisperFbank.kt`, `EcapaFbank.kt`). Phần riêng nền tảng
+  tính đặc trưng âm thanh (`lang/LangFilter.kt`, `LangScorer.kt`, `WhisperFbank.kt`, `EcapaFbank.kt`), logic cổng ngôn ngữ
+  (`lang/GateLogic.kt`; luồng riêng: Android `LanguageGate`, iOS `LangGate`), logic Silero VAD (`audio/SileroVad.kt`; chạy
+  mô hình qua `SileroNet`) và cắt đoạn nói của micro (`audio/SpeechSegmenter.kt`, 2 s sau / 0,6 s trước tiếng nói). Phần riêng nền tảng
   đi qua interface: WebSocket `WsConnector` (Android `OkHttpWs`, iOS `KtorWs`), HTTP `HttpCall` (`OkHttpCall`/`KtorCall`),
   khóa `platform.Lock`, nhật ký `platform.Log.sink` (Android gắn vào `EventLog` trong `App`). Mã chung KHÔNG dùng API
   Java/Android (`synchronized`, `java.util.*`, `R.string`): chuỗi lỗi qua `QwenSession.Msg`. Kiểm iOS:
@@ -199,8 +201,18 @@ các tính năng "mới" trong ux-spec (Học, Tôi, Đối diện, đăng nhậ
 - Google trên iPhone: OAuth + PKCE trong ASWebAuthenticationSession, không SDK (`ios/.../GoogleSignIn.kt`, client iOS
   `GOOGLE_IOS_CLIENT_ID`, redirect `com.googleusercontent.apps.<id>:/oauthredirect`); ID token có aud = client iOS nên
   client này phải nằm trong `GOOGLE_CLIENT_IDS` của máy chủ. Đổi bundle ID thì phải tạo client iOS mới.
-- CHƯA có: Silero VAD (đang phát hiện tiếng nói bằng năng lượng), bộ lọc ngôn ngữ trên máy, lĩnh vực/thuật ngữ, Cài đặt,
-  Gói phút, giao diện 3 ngôn ngữ (chữ tạm viết tiếng Việt trong `ios/.../Texts.kt`).
+- Mô hình trên máy (10/12/2026, như Android): Silero VAD + cổng ngôn ngữ Whisper tiny + ECAPA + lọc theo chữ (lớp 1).
+  Chạy bằng ONNX Runtime 1.28.0 (đúng bản của Android, vì ngưỡng cổng chỉnh theo điểm của bản này) qua API C:
+  `ios/fetch_onnxruntime.sh` tải framework TĨNH từ gói NuGet `Microsoft.ML.OnnxRuntime` (kiểm SHA-256) vào
+  `.deps/onnxruntime.xcframework`; download.onnxruntime.ai (nguồn của pod) lỗi chứng chỉ/404, GitHub không có bản iOS.
+  Hàm C bọc trong `ios/src/nativeInterop/cinterop/ort.def`, Kotlin ở `ios/.../Onnx.kt`, `Models.kt`; Xcode liên kết
+  `-framework onnxruntime -lc++` (project.yml) vì framework Kotlin cũng tĩnh. Mô hình lấy thẳng từ
+  `app/src/main/assets/{lid,vad}` vào bundle (app +~88 MB). Test trên Simulator (mô hình thật, cùng số tham chiếu của test
+  Android + cả chuỗi VAD → cổng): `./gradlew :ios:iosSimulatorArm64Test`. Lúc dừng, nhật ký ghi `lid timing` (thời gian chấm).
+  Không nạp được mô hình thì lùi về VAD âm lượng / không chặn và báo trên dòng trạng thái.
+- Bấm dừng: thôi thu micro nhưng vẫn nhận và đọc nốt bản dịch câu cuối (≤15 s). Có mạng lại thì nối lại ngay (`NetWatch`).
+- CHƯA có: lĩnh vực/thuật ngữ, chọn giọng, Cài đặt (mô hình luôn bật), Gói phút, giao diện 3 ngôn ngữ (chữ tạm viết tiếng
+  Việt trong `ios/.../Texts.kt`). Chưa đo thời gian chấm và pin trên iPhone thật.
 
 ### App thử iOS (giai đoạn 0, thêm 12/2026)
 - `ios-probe/`: app thử riêng (Gradle KMP + XcodeGen, KHÔNG dùng chung mã với app Android) để đo trên iPhone thật:

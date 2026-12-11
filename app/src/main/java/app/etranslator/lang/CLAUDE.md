@@ -4,13 +4,14 @@ VAD (Silero) nằm ở mục "Lưu ý kỹ thuật âm thanh" trong `CLAUDE.md` 
 
 Vấn đề: chế độ Nghe Trung→Việt thu cả người Việt nói chen; ở 3.8 ngôn ngữ nguồn tự nhận diện nên câu tiếng Việt
 vẫn bị gửi, tính phí và "dịch" Việt→Việt. Mỗi chiều dịch bỏ câu có ngôn ngữ = ngôn ngữ đích của chiều đó.
-- Lớp 2, trên máy, TIẾT KIỆM TOKEN (`lang/LanguageGate.kt`): mic → chống vọng → cổng → WebSocket. Mỗi 1 s, HAI mô hình
+- Lớp 2, trên máy, TIẾT KIỆM TOKEN (logic ở `shared/.../lang/GateLogic.kt`, dùng chung với iOS; `lang/LanguageGate.kt` chỉ
+  chạy nó trên luồng riêng): mic → chống vọng → cổng → WebSocket. Mỗi 1 s, HAI mô hình
   (Whisper tiny + VoxLingua107 ECAPA, khác họ nên sai ở chỗ khác) chấm 3 s âm thanh gần nhất; mỗi mô hình cho
   x_m = điểm(đích) − max(điểm(nguồn), điểm(ngôn ngữ app còn lại) − biên) (biên: Whisper 4, ECAPA 2), x = x_whisper + x_ecapa
   − độ lệch theo cặp (`blockBias`: Nghe zh→vi 3, các chiều khác 2), cộng dồn có quên (e = 0,7·e + x, kẹp ±3). Đầu đoạn:
   e < −1,5 thì cho qua ngay, không thì quyết định ở 3 s (e > 0 hoặc chỉ toàn ồn -> chặn; ồn = Whisper xếp "nn" cao nhất,
   với ECAPA "nn" là tiếng Nynorsk thật). Đang gửi: e > 1 -> chặn; đang chặn: e < −1 -> mở lại, gửi bù ≤2 s.
-  Đoạn < 0,6 s cho qua; một mô hình lỗi khi chấm thì cho qua. Chi tiết và lý do từng con số: chú thích trong LanguageGate.
+  Đoạn < 0,6 s cho qua; một mô hình lỗi khi chấm thì cho qua. Chi tiết và lý do từng con số: chú thích trong GateLogic.
 - Lớp 1, theo chữ (`lang/LangFilter.kt`): đoán ngôn ngữ từ phiên âm câu gốc (chữ Hán / dấu tiếng Việt), ẩn và
   không phát bản dịch của câu cùng ngôn ngữ đích. Audio chưa rõ câu gốc giữ tối đa 900 ms. Không tiết kiệm token.
 - Mô hình trong `app/src/main/assets/lid/`, chạy thẳng bằng ONNX Runtime Java, chỉ build arm64-v8a:
@@ -27,8 +28,12 @@ vẫn bị gửi, tính phí và "dịch" Việt→Việt. Mỗi chiều dịch 
 - App KHÔNG còn dùng sherpa-onnx (07/12/2026): AAR của nó kèm `libonnxruntime.so` 1.28.2 riêng, JNI của sherpa đòi
   `OrtGetApiBase@VERS_1.28.2` còn JNI của ONNX Runtime Java đòi `@VERS_1.28.0`; hai file cùng tên nên một tiến trình chỉ nạp
   được một bản -> "dlopen failed: cannot locate symbol OrtGetApiBase" trên máy (unit test JVM không bắt được vì không có sherpa).
-  Silero VAD giờ cũng chạy bằng ONNX Runtime Java (`audio/SpeechDetector.kt`, chép logic VAD của sherpa-onnx 2.0.3,
-  `SpeechDetectorTest` khớp sherpa từng khối 100 ms). Thêm thư viện native nào khác cũng phải kiểm `objdump -T` trên APK.
+  Silero VAD giờ cũng chạy bằng ONNX Runtime Java (`audio/SpeechDetector.kt`; logic chép từ VAD của sherpa-onnx 2.0.3 nằm ở
+  `shared/.../audio/SileroVad.kt`, `SpeechDetectorTest` khớp sherpa từng khối 100 ms). Thêm thư viện native nào khác cũng phải kiểm `objdump -T` trên APK.
+- iPhone (10/12/2026): cùng ba file mô hình và cùng logic (shared), chạy bằng ONNX Runtime 1.28.0 API C (xem mục App iPhone
+  trong CLAUDE.md gốc). Trên Simulator arm64 so với số tham chiếu: Whisper lệch logit tối đa 0,34 (ngưỡng test 0,5), ECAPA
+  ≤6e-5, Silero khớp sherpa từng khối; cả chuỗi với vad_test.wav ở Nghe Trung→Việt: gửi 0% tiếng Việt, 100% tiếng Trung,
+  cửa sổ 3 s chấm trung vị ~200 ms (Mac). Chưa đo trên iPhone thật.
 - Mô hình int8 lượng tử hóa động rất nhạy: nhiễu 1e-5 ở đầu vào làm logit đổi tới ~0,26, và ONNX Runtime 1.19 cho logit
   lệch 1.28 ~0,4 (độ lệch chuẩn 0,5). Chỉnh ngưỡng phải dùng điểm của ĐÚNG bản ONNX Runtime trong app (hiện 1.28).
 - Log thật trên S25: Whisper tiny một mình (07/12/2026) mỗi lần chấm 89 ms (tối đa 111). Hai mô hình chạy lần lượt trên

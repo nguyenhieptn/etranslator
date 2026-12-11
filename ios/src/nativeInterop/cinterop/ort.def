@@ -1,0 +1,140 @@
+# ONNX Runtime (API C, framework tĩnh trong .deps/onnxruntime.xcframework, tải bằng ios/fetch_onnxruntime.sh).
+# Bảng hàm OrtApi gọi từ Kotlin rất rườm rà, nên bọc vài hàm C nhỏ ở dưới (xo_*): nạp mô hình từ file, đọc metadata,
+# tạo tensor float/int64, chạy, đọc dữ liệu ra. Lỗi trả về chuỗi trong err (NULL/0 = lỗi).
+# -F (đường dẫn framework) và lệnh liên kết đặt trong ios/build.gradle.kts.
+package = app.etranslator.ort
+headers = onnxruntime/onnxruntime_c_api.h
+headerFilter = onnxruntime/onnxruntime_c_api.h
+compilerOpts = -framework onnxruntime
+noStringConversion = xo_meta xo_output_name
+
+---
+
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+
+static const OrtApi* xo_api(void) {
+    static const OrtApi* api = NULL;
+    if (!api) api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
+    return api;
+}
+
+static OrtEnv* xo_env_shared = NULL;
+
+static int xo_fail(OrtStatus* st, char* err, size_t errlen) {
+    if (!st) return 0;
+    if (err && errlen) {
+        strncpy(err, xo_api()->GetErrorMessage(st), errlen - 1);
+        err[errlen - 1] = 0;
+    }
+    xo_api()->ReleaseStatus(st);
+    return 1;
+}
+
+typedef struct xo_model {
+    OrtSession* session;
+} xo_model;
+
+/** Nạp mô hình .onnx từ file. threads: số luồng tính trong một toán tử. NULL nếu lỗi. */
+static xo_model* xo_load(const char* path, int threads, char* err, size_t errlen) {
+    const OrtApi* a = xo_api();
+    if (!a) { if (err && errlen) { strncpy(err, "OrtGetApi failed", errlen - 1); err[errlen - 1] = 0; } return NULL; }
+    if (!xo_env_shared && xo_fail(a->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "expanda", &xo_env_shared), err, errlen)) return NULL;
+    OrtSessionOptions* opts = NULL;
+    if (xo_fail(a->CreateSessionOptions(&opts), err, errlen)) return NULL;
+    a->SetIntraOpNumThreads(opts, threads);
+    OrtSession* s = NULL;
+    int bad = xo_fail(a->CreateSession(xo_env_shared, path, opts, &s), err, errlen);
+    a->ReleaseSessionOptions(opts);
+    if (bad) return NULL;
+    xo_model* m = (xo_model*)calloc(1, sizeof(xo_model));
+    m->session = s;
+    return m;
+}
+
+static void xo_free(xo_model* m) {
+    if (!m) return;
+    xo_api()->ReleaseSession(m->session);
+    free(m);
+}
+
+/** Giá trị metadata tùy chọn [key] chép vào out (kết thúc bằng 0). Trả về độ dài, -1 nếu không có hoặc lỗi. */
+static int xo_meta(xo_model* m, const char* key, char* out, size_t outlen) {
+    const OrtApi* a = xo_api();
+    OrtAllocator* alloc = NULL;
+    if (xo_fail(a->GetAllocatorWithDefaultOptions(&alloc), NULL, 0)) return -1;
+    OrtModelMetadata* md = NULL;
+    if (xo_fail(a->SessionGetModelMetadata(m->session, &md), NULL, 0)) return -1;
+    char* v = NULL;
+    int n = -1;
+    if (!xo_fail(a->ModelMetadataLookupCustomMetadataMap(md, alloc, key, &v), NULL, 0) && v) {
+        n = (int)strlen(v);
+        if ((size_t)n >= outlen) n = (int)outlen - 1;
+        memcpy(out, v, n);
+        out[n] = 0;
+        alloc->Free(alloc, v);
+    }
+    a->ReleaseModelMetadata(md);
+    return n;
+}
+
+/** Tên đầu ra thứ [i] chép vào out. Trả về độ dài, -1 nếu lỗi. */
+static int xo_output_name(xo_model* m, int i, char* out, size_t outlen) {
+    const OrtApi* a = xo_api();
+    OrtAllocator* alloc = NULL;
+    if (xo_fail(a->GetAllocatorWithDefaultOptions(&alloc), NULL, 0)) return -1;
+    char* v = NULL;
+    if (xo_fail(a->SessionGetOutputName(m->session, (size_t)i, alloc, &v), NULL, 0) || !v) return -1;
+    int n = (int)strlen(v);
+    if ((size_t)n >= outlen) n = (int)outlen - 1;
+    memcpy(out, v, n);
+    out[n] = 0;
+    alloc->Free(alloc, v);
+    return n;
+}
+
+/** Tensor mới (ORT giữ bộ nhớ), chép dữ liệu từ data (NULL = toàn 0). type: 0 = float, 1 = int64. NULL nếu lỗi. */
+static OrtValue* xo_tensor(int type, const void* data, const int64_t* shape, int rank, char* err, size_t errlen) {
+    const OrtApi* a = xo_api();
+    OrtAllocator* alloc = NULL;
+    if (xo_fail(a->GetAllocatorWithDefaultOptions(&alloc), err, errlen)) return NULL;
+    ONNXTensorElementDataType t = type == 1 ? ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64 : ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
+    OrtValue* v = NULL;
+    if (xo_fail(a->CreateTensorAsOrtValue(alloc, shape, (size_t)rank, t, &v), err, errlen)) return NULL;
+    int64_t count = 1;
+    for (int i = 0; i < rank; i++) count *= shape[i];
+    void* dst = NULL;
+    if (xo_fail(a->GetTensorMutableData(v, &dst), err, errlen)) { a->ReleaseValue(v); return NULL; }
+    size_t bytes = (size_t)count * (type == 1 ? sizeof(int64_t) : sizeof(float));
+    if (bytes > 0 && data) memcpy(dst, data, bytes);
+    else if (bytes > 0) memset(dst, 0, bytes); /* data NULL: tensor toàn 0 */
+    return v;
+}
+
+/**
+ * Chạy mô hình. outs[i] nhận OrtValue mới (người gọi giải phóng bằng xo_release). Trả về 0 nếu được.
+ */
+static int xo_run(xo_model* m, const char* const* in_names, const OrtValue* const* ins, int nin,
+                  const char* const* out_names, OrtValue** outs, int nout, char* err, size_t errlen) {
+    for (int i = 0; i < nout; i++) outs[i] = NULL;
+    return xo_fail(xo_api()->Run(m->session, NULL, in_names, ins, (size_t)nin, out_names, (size_t)nout, outs), err, errlen);
+}
+
+/** Con trỏ tới dữ liệu float của tensor; count nhận số phần tử. NULL nếu lỗi. */
+static const float* xo_floats(OrtValue* v, int64_t* count) {
+    const OrtApi* a = xo_api();
+    OrtTensorTypeAndShapeInfo* info = NULL;
+    if (xo_fail(a->GetTensorTypeAndShape(v, &info), NULL, 0)) return NULL;
+    size_t n = 0;
+    a->GetTensorShapeElementCount(info, &n);
+    a->ReleaseTensorTypeAndShapeInfo(info);
+    void* p = NULL;
+    if (xo_fail(a->GetTensorMutableData(v, &p), NULL, 0)) return NULL;
+    *count = (int64_t)n;
+    return (const float*)p;
+}
+
+static void xo_release(OrtValue* v) {
+    if (v) xo_api()->ReleaseValue(v);
+}

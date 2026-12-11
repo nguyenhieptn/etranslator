@@ -12,6 +12,16 @@ object Texts {
     const val AUDIO_FAILED = "Không mở được âm thanh. Thử lại."
     const val GOOGLE_FAILED = "Không đăng nhập được bằng Google. Ở Trung Quốc cần bật VPN để dùng Google; hoặc dùng tên đăng nhập + mật khẩu."
     const val NO_BALANCE = "Đã hết phút dịch. Liên hệ quản trị để mua thêm."
+    const val VAD_FALLBACK = "Không nạp được bộ nhận giọng nói (Silero), đang dùng cách đo âm lượng."
+    const val LID_FAILED = "Không nạp được bộ nhận diện ngôn ngữ trên máy: câu đã ở ngôn ngữ đích vẫn bị gửi đi dịch."
+
+    /** Ghi chú cổng ngôn ngữ trên dòng trạng thái, vd. "nghe: tiếng Việt (bỏ qua)". */
+    fun heard(lang: String, dropped: Boolean) = when (lang) {
+        "nn" -> "tiếng ồn (bỏ qua)"
+        else -> "nghe: tiếng ${langName(lang)}" + if (dropped) " (bỏ qua)" else ""
+    }
+
+    fun blockedSeconds(sec: Int) = "đã chặn ${sec} giây"
 
     fun error(e: ApiError): String = when (e.code) {
         "network" -> "Không kết nối được máy chủ expanda. Kiểm tra mạng rồi thử lại."

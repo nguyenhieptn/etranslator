@@ -76,6 +76,8 @@ class AudioIO(private val log: (String) -> Unit) {
     private var player: AVAudioPlayerNode? = null
     private var route: Route? = null
     private var pending = ByteArray(0) // chỉ dùng trên luồng âm thanh của tap
+    /** Đang thu micro (false sau [stopInput]: dựng lại engine thì không gắn lại tap). */
+    private var listening = false
     private val queued = AtomicInt(0)
     private val lastPlayEnd = AtomicLong(0L)
 
@@ -137,6 +139,7 @@ class AudioIO(private val log: (String) -> Unit) {
     fun start(r: Route): Boolean {
         stop()
         route = r
+        listening = true
         if (!setup(r) || !startEngine()) {
             stop()
             return false
@@ -153,9 +156,22 @@ class AudioIO(private val log: (String) -> Unit) {
         engine = null
         player = null
         route = null
+        listening = false
         queued.value = 0
         session.setActive(false, withOptions = AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation, error = null)
     }
+
+    /**
+     * Thôi thu micro nhưng vẫn phát nốt bản dịch đang có/đang tới (bấm dừng: câu cuối vẫn được đọc).
+     * Gọi [stop] khi phát xong ([drained]).
+     */
+    fun stopInput() {
+        listening = false
+        engine?.inputNode?.removeTapOnBus(0u)
+    }
+
+    /** Không còn bản dịch nào chờ phát. */
+    val drained get() = queued.value == 0
 
     /** Engine dừng khi đổi đường âm thanh hoặc bị ngắt (cuộc gọi...): dựng lại với cùng chiều. */
     private fun restart() {
@@ -203,8 +219,10 @@ class AudioIO(private val log: (String) -> Unit) {
         }
         val conv = AVAudioConverter(fromFormat = hw, toFormat = micFormat)
         pending = ByteArray(0)
-        input.installTapOnBus(0u, bufferSize = (hw.sampleRate / 10).toUInt(), format = hw) { buf, _ ->
-            if (buf != null) onInput(buf, conv)
+        if (listening) {
+            input.installTapOnBus(0u, bufferSize = (hw.sampleRate / 10).toUInt(), format = hw) { buf, _ ->
+                if (buf != null) onInput(buf, conv)
+            }
         }
         val p = AVAudioPlayerNode()
         e.attachNode(p)

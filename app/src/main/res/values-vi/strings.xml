@@ -276,6 +276,8 @@
     <string name="ios_no_mic">Chưa cho phép micro: mở Cài đặt của iPhone &gt; expanda &gt; Micro.</string>
     <string name="ios_audio_failed">Không mở được âm thanh. Thử lại.</string>
     <string name="ios_lid_failed">Không nạp được bộ nhận diện ngôn ngữ trên máy: câu đã ở ngôn ngữ đích vẫn bị gửi đi dịch.</string>
+    <string name="ios_glossary_intro">Thuật ngữ giúp bản dịch dùng đúng từ chuyên ngành. Bộ soạn sẵn chỉ là khởi đầu: nên nhờ người trong ngành rà lại.</string>
+    <string name="ios_open_glossary">Sửa bảng thuật ngữ</string>
     <string name="ios_mic_note">iPhone luôn thu bằng micro của máy: iOS không cho dùng micro tai nghe Bluetooth cùng lúc với loa ngoài.</string>
     <string name="ios_headphone_note">Chưa nối tai nghe thì bản dịch phát ra loa ngoài.</string>
 </resources>

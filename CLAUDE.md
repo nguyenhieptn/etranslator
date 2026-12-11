@@ -92,6 +92,12 @@ Cặp ngôn ngữ: Việt ⇄ Trung, Anh ⇄ Trung, Anh/Trung → Việt. Sẽ d
   khóa `platform.Lock`, nhật ký `platform.Log.sink` (Android gắn vào `EventLog` trong `App`). Mã chung KHÔNG dùng API
   Java/Android (`synchronized`, `java.util.*`, `R.string`): chuỗi lỗi qua `QwenSession.Msg`. Kiểm iOS:
   `./gradlew :shared:compileKotlinIosArm64`.
+- Giao diện dùng chung (11/12/2026): module `ui/` (Compose Multiplatform) chứa các màn Dịch, Cài đặt, Thuật ngữ, Đăng nhập, Ví,
+  theme, pinyin; sửa một lần là cả hai máy đổi. Khác biệt giữa hai máy khai qua `SettingsFeatures` và `ui/.../Platform.kt`.
+  `shared/` còn có: chuỗi (`text/S.kt`), cài đặt (`data/Settings.kt`), thuật ngữ (`data/Glossary.kt`), tài khoản + hàng đợi báo
+  mức dùng (`account/Account.kt`), cập nhật bản ghi (`Transcript.kt`). Android chỉ còn lớp vỏ (`AndroidStore.kt`,
+  `AndroidAccount.kt`, `MainScreen`…). Icon trong `ui/.../Vectors.kt` sinh bởi `tools/gen_icons.py`, không sửa tay.
+  Test mã chung: `shared/src/commonTest` (`:shared:testDebugUnitTest`, `:shared:iosSimulatorArm64Test`).
 - Chỉ còn MỘT chế độ (08/12/2026 bỏ tab Hội thoại: Nói + Nghe với micro/đầu ra riêng từng chiều đã bao trọn nó).
   Mở sẵn 2 session (THEM→tiếng tôi, ME→tiếng họ) và chỉ đổi luồng mic,
   để đổi chiều tức thì, không tốn quota 10 RPM. Hai nút cạnh nhau: Nói = ME (trái), Nghe = THEM (phải); đang chạy chạm nút kia
@@ -184,6 +190,7 @@ các tính năng "mới" trong ux-spec (Học, Tôi, Đối diện, đăng nhậ
 ### Giao diện đa ngôn ngữ (thêm 12/2026)
 - Tên hiển thị: expanda (`app_name`; mã gói vẫn là `app.etranslator`). Chuỗi giao diện nằm ở `res/values` (tiếng Anh, mặc định), `values-vi`, `values-zh-rCN`;
   thêm/sửa chuỗi phải sửa đủ cả 3. Không viết chuỗi hiển thị cứng trong Kotlin.
+  Màn hình dùng chung lấy chuỗi từ enum `S` (`shared/.../text/S.kt`), cũng do script này sinh.
   Các file strings.xml được SINH bởi `python3 tools/gen_strings.py app/src/main/res`: sửa bảng trong script rồi chạy lại.
 - Chọn ngôn ngữ giao diện trong Cài đặt (Android 13+, `ui/UiLanguage.kt` dùng LocaleManager; cũng có trong cài đặt
   hệ thống nhờ `res/xml/locales_config.xml`). Lần đầu đặt sẵn tiếng Việt.
@@ -211,8 +218,14 @@ các tính năng "mới" trong ux-spec (Học, Tôi, Đối diện, đăng nhậ
   Android + cả chuỗi VAD → cổng): `./gradlew :ios:iosSimulatorArm64Test`. Lúc dừng, nhật ký ghi `lid timing` (thời gian chấm).
   Không nạp được mô hình thì lùi về VAD âm lượng / không chặn và báo trên dòng trạng thái.
 - Bấm dừng: thôi thu micro nhưng vẫn nhận và đọc nốt bản dịch câu cuối (≤15 s). Có mạng lại thì nối lại ngay (`NetWatch`).
-- CHƯA có: lĩnh vực/thuật ngữ, chọn giọng, Cài đặt (mô hình luôn bật), Gói phút, giao diện 3 ngôn ngữ (chữ tạm viết tiếng
-  Việt trong `ios/.../Texts.kt`). Chưa đo thời gian chấm và pin trên iPhone thật.
+- Từ 11/12/2026 dùng chung màn hình với Android (`:ui`): Cài đặt, lĩnh vực/thuật ngữ, pinyin, giao diện 3 ngôn ngữ, sáng/tối, Ví &
+  lịch sử, quên mật khẩu; lựa chọn lưu trong NSUserDefaults, token trong Keychain (`Stores.kt`). Không có: engine Audio Realtime,
+  micro tai nghe, mô tả lĩnh vực. Băng lỗi đỏ tự gỡ khi nối lại được. Chuyển khoản chỉ hiện ở bản thử (bundle ID đuôi `.dev`).
+- Màn hình khóa/Dynamic Island: Live Activity (target `ExpandaLive`, `ios/Live`, `ios/Shared`, `LiveActivity.swift`, `LiveBridge.kt`)
+  hiện chiều dịch, trạng thái, đồng hồ, nút Dừng. Lần đầu iOS tự hỏi có cho phép không. Icon app sinh bởi `tools/gen_ios_icon.swift`.
+- Thử trên Simulator với máy chủ chạy ở máy Mac: biến môi trường `EXPANDA_SERVER` (chỉ có tác dụng trên Simulator; Info.plist của
+  bản thử phải cho phép HTTP nội bộ).
+- CHƯA có: nạp tiền App Store (StoreKit 2), Đăng nhập bằng Apple. Chưa đo thời gian chấm và pin trên iPhone thật.
 
 ### App thử iOS (giai đoạn 0, thêm 12/2026)
 - `ios-probe/`: app thử riêng (Gradle KMP + XcodeGen, KHÔNG dùng chung mã với app Android) để đo trên iPhone thật:

@@ -307,6 +307,8 @@ S = [
     ("ios_no_mic", "Chưa cho phép micro: mở Cài đặt của iPhone > expanda > Micro.", "Microphone access is off: open iPhone Settings > expanda > Microphone.", "未允许使用麦克风：请打开 iPhone 设置 > expanda > 麦克风。"),
     ("ios_audio_failed", "Không mở được âm thanh. Thử lại.", "Couldn't start audio. Try again.", "无法启动音频，请重试。"),
     ("ios_lid_failed", "Không nạp được bộ nhận diện ngôn ngữ trên máy: câu đã ở ngôn ngữ đích vẫn bị gửi đi dịch.", "Couldn't load on-device language detection: speech already in the target language will still be sent.", "无法加载本机语言识别：已是目标语言的语音仍会被发送翻译。"),
+    ("ios_glossary_intro", "Thuật ngữ giúp bản dịch dùng đúng từ chuyên ngành. Bộ soạn sẵn chỉ là khởi đầu: nên nhờ người trong ngành rà lại.", "The glossary makes translations use the correct terms. The built-in terms are only a starting set: have someone in the field review them.", "术语表让译文使用正确的专业用词。预置术语仅供起步，建议请业内人士审核。"),
+    ("ios_open_glossary", "Sửa bảng thuật ngữ", "Edit glossary", "编辑术语表"),
     ("ios_mic_note", "iPhone luôn thu bằng micro của máy: iOS không cho dùng micro tai nghe Bluetooth cùng lúc với loa ngoài.", "The iPhone's own microphone is always used: iOS doesn't allow a Bluetooth headset mic together with the speaker.", "始终使用 iPhone 自带麦克风：iOS 不允许蓝牙耳机麦克风与扬声器同时使用。"),
     ("ios_headphone_note", "Chưa nối tai nghe thì bản dịch phát ra loa ngoài.", "Without headphones connected, translations play on the speaker.", "未连接耳机时，译文从扬声器播放。"),
 ]

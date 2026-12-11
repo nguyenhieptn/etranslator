@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import app.etranslator.text.S
@@ -33,6 +34,7 @@ fun SettingsScreen(store: SettingsStore, account: Account, onClose: () -> Unit) 
     var debugStats by remember { mutableStateOf(DebugRecorder.stats(context)) }
     val update: (AppSettings) -> Unit = { s = it; store.save(it) }
 
+    val pages = rememberSaveableStateHolder() // giữ trang con đang mở khi sang Thuật ngữ rồi quay lại
     if (glossaryOpen) {
         BackHandler { glossaryOpen = false }
         GlossaryScreen(
@@ -50,7 +52,7 @@ fun SettingsScreen(store: SettingsStore, account: Account, onClose: () -> Unit) 
     val balance by account.balance.collectAsState()
     val lang = LocalUiLang.current
     val domains = remember(lang) { GlossaryStore(context).load().domains.map { it.id to domainLabel(lang, it) } }
-    SettingsContent(
+    pages.SaveableStateProvider("settings") { SettingsContent(
         s = s,
         onChange = update,
         signedIn = session != null,
@@ -72,5 +74,5 @@ fun SettingsScreen(store: SettingsStore, account: Account, onClose: () -> Unit) 
             debugStats = 0 to 0L
         },
         onClose = onClose,
-    )
+    ) }
 }

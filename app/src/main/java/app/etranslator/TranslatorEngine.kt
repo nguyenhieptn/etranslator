@@ -499,30 +499,8 @@ class TranslatorEngine(private val app: Context, private val account: Account) {
     }
 
     private fun upsert(dir: Direction, itemId: String, isSource: Boolean, text: String, final: Boolean) {
-        _state.update { st ->
-            val list = st.entries.toMutableList()
-            fun idOf(e: Entry) = if (isSource) e.sourceId else e.transId
-            var i = list.indexOfLast { it.direction == dir && idOf(it) == itemId }
-            if (i < 0) {
-                // Chưa ghép cặp được qua conversation.item.created: gắn vào mục gần nhất còn trống vế này.
-                i = list.indexOfLast { it.direction == dir && idOf(it) == null }
-                if (i >= 0 && i >= list.size - 2) {
-                    list[i] = if (isSource) list[i].copy(sourceId = itemId) else list[i].copy(transId = itemId)
-                } else {
-                    list += Entry(
-                        key = keys.incrementAndGet(),
-                        direction = dir,
-                        sourceId = itemId.takeIf { isSource },
-                        transId = itemId.takeIf { !isSource },
-                    )
-                    i = list.lastIndex
-                }
-            }
-            val e = list[i]
-            list[i] = if (isSource) e.copy(source = if (final) text else e.source + text)
-            else e.copy(translation = if (final) text else e.translation + text)
-            st.copy(entries = list.takeLast(200))
-        }
+        val key = keys.incrementAndGet()
+        _state.update { it.copy(entries = Transcript.upsert(it.entries, dir, itemId, isSource, text, final, key)) }
     }
 
     private fun markSkipped(dir: Direction, sourceId: String?, transId: String?) {
@@ -532,18 +510,8 @@ class TranslatorEngine(private val app: Context, private val account: Account) {
                 put("trans", transId)
             }
         }
-        markSkippedState(dir, sourceId, transId)
+        _state.update { it.copy(entries = Transcript.skip(it.entries, dir, sourceId, transId)) }
     }
-
-    private fun markSkippedState(dir: Direction, sourceId: String?, transId: String?) = _state.update { st ->
-        if (st.entries.none { it.direction == dir && !it.skipped && matches(it, sourceId, transId) }) return@update st
-        st.copy(entries = st.entries.map {
-            if (it.direction == dir && matches(it, sourceId, transId)) it.copy(skipped = true) else it
-        })
-    }
-
-    private fun matches(e: Entry, sourceId: String?, transId: String?) =
-        (sourceId != null && e.sourceId == sourceId) || (transId != null && e.transId == transId)
 
     /** Báo mức dùng của một chiều về máy chủ expanda: chỉ số liệu, không có nội dung. Giây âm thanh ước từ token (7 token/s). */
     private fun reportUsage(leg: Leg) = account.reportUsage(buildJsonObject {
@@ -672,14 +640,7 @@ class TranslatorEngine(private val app: Context, private val account: Account) {
                 put("trans", translationItemId)
                 put("src", sourceItemId)
             }
-            _state.update { st ->
-                if (st.entries.any { it.transId == translationItemId }) return@update st
-                st.copy(entries = st.entries.map {
-                    if (it.direction == dir && it.sourceId == sourceItemId && it.transId == null) {
-                        it.copy(transId = translationItemId)
-                    } else it
-                })
-            }
+            _state.update { it.copy(entries = Transcript.pair(it.entries, dir, translationItemId, sourceItemId)) }
             val f = filter ?: return
             if (synchronized(this) { f.pair(translationItemId, sourceItemId); f.blocked(translationItemId) } == true) {
                 markSkipped(dir, sourceItemId, translationItemId)

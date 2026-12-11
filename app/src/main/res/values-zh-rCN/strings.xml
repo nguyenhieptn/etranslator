@@ -276,6 +276,8 @@
     <string name="ios_no_mic">未允许使用麦克风：请打开 iPhone 设置 &gt; expanda &gt; 麦克风。</string>
     <string name="ios_audio_failed">无法启动音频，请重试。</string>
     <string name="ios_lid_failed">无法加载本机语言识别：已是目标语言的语音仍会被发送翻译。</string>
+    <string name="ios_glossary_intro">术语表让译文使用正确的专业用词。预置术语仅供起步，建议请业内人士审核。</string>
+    <string name="ios_open_glossary">编辑术语表</string>
     <string name="ios_mic_note">始终使用 iPhone 自带麦克风：iOS 不允许蓝牙耳机麦克风与扬声器同时使用。</string>
     <string name="ios_headphone_note">未连接耳机时，译文从扬声器播放。</string>
 </resources>

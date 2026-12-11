@@ -34,6 +34,8 @@ kotlin {
     sourceSets {
         iosMain.dependencies {
             implementation(project(":shared"))
+            implementation(project(":ui"))
+            implementation("org.jetbrains.compose.ui:ui-backhandler:1.9.0")
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)

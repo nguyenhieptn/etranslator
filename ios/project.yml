@@ -8,6 +8,10 @@ settings:
     DEVELOPMENT_TEAM: 22395NL73D # Personal Team (Apple ID miễn phí) đăng nhập trong Xcode; đổi khi có tài khoản công ty
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    # App và phần mở rộng phải cùng số phiên bản.
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
 targets:
   expanda:
     type: application
@@ -15,6 +19,7 @@ targets:
     sources:
       - path: iosApp
         excludes: [Info.plist]
+      - path: Shared
       # Mô hình trên máy, dùng chung file với Android (Silero VAD, Whisper tiny, ECAPA; ~88 MB): bundle có lid/ và vad/.
       - path: ../app/src/main/assets/lid
         type: folder
@@ -32,17 +37,39 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
+        NSSupportsLiveActivities: true
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+    dependencies:
+      - target: ExpandaLive
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.etranslator.dev # mã thử; mã chính thức chốt trước khi lên App Store
-        TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # ONNX Runtime 1.28.0 (framework tĩnh, ios/fetch_onnxruntime.sh) liên kết ở đây vì framework Kotlin cũng tĩnh.
         "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": [$(SRCROOT)/build/bin/iosArm64/debugFramework, $(SRCROOT)/../.deps/onnxruntime.xcframework/ios-arm64]
         "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": [$(SRCROOT)/build/bin/iosSimulatorArm64/debugFramework, $(SRCROOT)/../.deps/onnxruntime.xcframework/ios-arm64_x86_64-simulator]
         OTHER_LDFLAGS: [-framework, Expanda, -framework, onnxruntime, -lc++, -weak_framework, CoreML]
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+  # Live Activity trên màn hình khóa và Dynamic Island (tương đương thanh thông báo của Android).
+  ExpandaLive:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Live
+        excludes: [Info.plist]
+      - path: Shared
+    info:
+      path: Live/Info.plist
+      properties:
+        CFBundleDisplayName: expanda
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.etranslator.dev.live
 schemes:
   expanda:
     build:

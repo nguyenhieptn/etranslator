@@ -54,6 +54,8 @@ fun GlossaryScreen(
     theirLang: String,
     onSelect: (String) -> Unit,
     onClose: () -> Unit,
+    /** Mô tả lĩnh vực chỉ engine Audio Realtime dùng; máy không có engine đó (iPhone) thì ẩn. */
+    showDescription: Boolean = true,
 ) {
     var g by remember { mutableStateOf(store.load()) }
     GlossaryContent(
@@ -67,6 +69,7 @@ fun GlossaryScreen(
         },
         onSelect = onSelect,
         onClose = onClose,
+        showDescription = showDescription,
     )
 }
 
@@ -80,6 +83,8 @@ fun GlossaryContent(
     onUpdate: (Glossary) -> Unit,
     onSelect: (String) -> Unit,
     onClose: () -> Unit,
+    /** Mô tả lĩnh vực chỉ engine Audio Realtime dùng; máy không có engine đó (iPhone) thì ẩn. */
+    showDescription: Boolean = true,
 ) {
     val lang = LocalUiLang.current
     var domainId by rememberSaveable { mutableStateOf(selected) }
@@ -111,7 +116,7 @@ fun GlossaryContent(
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Hint(str(S.glossary_intro), Modifier.padding(horizontal = 4.dp))
+            Hint(str(if (showDescription) S.glossary_intro else S.ios_glossary_intro), Modifier.padding(horizontal = 4.dp))
 
             SectionCard(str(S.domain)) {
                 Chips(null, g.domains.map { it.id to domainLabel(lang, it) }, domainId) {
@@ -119,7 +124,7 @@ fun GlossaryContent(
                     personal = false
                     onSelect(it) // lĩnh vực đang xem trở thành lĩnh vực đang dùng (lưu khi bấm Lưu ở Cài đặt)
                 }
-                Field(str(S.domain_desc_label), domain.description, str(S.domain_desc_hint), singleLine = false) {
+                if (showDescription) Field(str(S.domain_desc_label), domain.description, str(S.domain_desc_hint), singleLine = false) {
                     onUpdate(g.withDomain(domain.copy(description = it)))
                 }
             }

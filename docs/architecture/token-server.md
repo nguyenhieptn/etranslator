@@ -135,4 +135,4 @@ Theo [mô hình kinh doanh](../product/business-model.md) và [mô hình định
   quyền xem tài chính/quản lý đơn hàng), nạp ví một lần (bảng `payments`), rồi consume. Giao dịch chưa tới máy chủ được
   gửi lại khi mở màn Ví (`recover`). Doanh thu thực nhận của đơn qua chợ trừ phí chợ `price_f`.
 - App cài từ Google Play thì ẩn nút chuyển khoản (chính sách Play về hàng số). Chưa cấu hình thì nút tương ứng ẩn.
-- Chưa làm: App Store (StoreKit 2) và màn Ví trên iPhone; nạp tiền trên trang web.
+- Chưa làm: App Store (StoreKit 2; màn Ví trên iPhone đã có, 11/12/2026); nạp tiền trên trang web.

@@ -10,10 +10,11 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCObjectVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.get
+import kotlinx.cinterop.set
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
-import kotlinx.cinterop.set
 import kotlinx.cinterop.value
 import platform.AVFAudio.AVAudioConverter
 import platform.AVFAudio.AVAudioConverterInputStatus_HaveData
@@ -48,14 +49,14 @@ import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
 
 /**
- * Đường âm thanh của một chiều. Đo trên iPhone 14 Pro Max 08/12/2026: micro Bose + loa ngoài KHÔNG làm được
- * (ép loa thì iOS đổi luôn micro về iPhone), nên chiều Nói luôn dùng micro iPhone.
+ * Nơi phát bản dịch của chiều đang dùng (Cài đặt > Micro & loa). Đo trên iPhone 14 Pro Max 08/12/2026: micro Bose + loa ngoài KHÔNG làm được
+ * (ép loa thì iOS đổi luôn micro về iPhone), nên luôn thu bằng micro iPhone.
  */
 enum class Route {
-    /** Nghe: micro iPhone, bản dịch vào tai nghe Bluetooth A2DP (không có tai nghe thì loa ngoài). */
-    LISTEN,
-    /** Nói: micro iPhone, bản dịch ra loa ngoài (ép loa dù tai nghe đang nối). */
-    SPEAK,
+    /** Bản dịch vào tai nghe Bluetooth A2DP hoặc tai nghe dây (không có tai nghe thì loa ngoài). */
+    HEADPHONES,
+    /** Bản dịch ra loa ngoài (ép loa dù tai nghe đang nối). */
+    SPEAKER,
 }
 
 /**
@@ -194,8 +195,8 @@ class AudioIO(private val log: (String) -> Unit) {
         }
         val options = when (r) {
             // Nghe: không có tai nghe thì ra loa ngoài (mặc định của playAndRecord là loa thoại, áp tai mới nghe được).
-            Route.LISTEN -> AVAudioSessionCategoryOptionAllowBluetoothA2DP or AVAudioSessionCategoryOptionDefaultToSpeaker
-            Route.SPEAK -> AVAudioSessionCategoryOptionAllowBluetoothA2DP
+            Route.HEADPHONES -> AVAudioSessionCategoryOptionAllowBluetoothA2DP or AVAudioSessionCategoryOptionDefaultToSpeaker
+            Route.SPEAKER -> AVAudioSessionCategoryOptionAllowBluetoothA2DP
         }
         if (!session.setCategory(
                 AVAudioSessionCategoryPlayAndRecord, mode = AVAudioSessionModeDefault, options = options, error = err.ptr,
@@ -203,8 +204,8 @@ class AudioIO(private val log: (String) -> Unit) {
         ) return failed("setCategory")
         if (!session.setActive(true, error = err.ptr)) return failed("setActive")
         when (r) {
-            Route.LISTEN -> session.overrideOutputAudioPort(AVAudioSessionPortOverrideNone, error = err.ptr)
-            Route.SPEAK -> session.overrideOutputAudioPort(AVAudioSessionPortOverrideSpeaker, error = err.ptr)
+            Route.HEADPHONES -> session.overrideOutputAudioPort(AVAudioSessionPortOverrideNone, error = err.ptr)
+            Route.SPEAKER -> session.overrideOutputAudioPort(AVAudioSessionPortOverrideSpeaker, error = err.ptr)
         }
         true
     }

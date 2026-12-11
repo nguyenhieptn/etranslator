@@ -164,7 +164,7 @@ fun SettingsContent(
                     when (p) {
                         SettingsPage.ACCOUNT -> accountPage?.invoke()
                         SettingsPage.BILLING -> billingPage?.invoke()
-                        SettingsPage.LANG -> LanguageSection(s, domains, onChange, onOpenGlossary)
+                        SettingsPage.LANG -> LanguageSection(s, domains, onChange, onOpenGlossary, features)
                         SettingsPage.AUDIO -> AudioSection(s, onChange, features)
                         SettingsPage.FILTER -> FilterSection(s, onChange, features)
                         SettingsPage.DISPLAY -> DisplaySection(s, onChange, theme, onTheme, uiLanguages, uiLang, onUiLang)
@@ -281,13 +281,14 @@ private fun LanguageSection(
     domains: List<Pair<String, String>>,
     onChange: (AppSettings) -> Unit,
     onOpenGlossary: () -> Unit,
+    f: SettingsFeatures,
 ) {
     SectionCard(str(S.set_lang)) {
         Chips(str(S.my_lang), languages(), s.myLang) { onChange(s.copy(myLang = it)) }
         Chips(str(S.their_lang), languages(), s.theirLang) { onChange(s.copy(theirLang = it)) }
         Chips(str(S.domain), domains, s.domain) { onChange(s.copy(domain = it)) }
         OutlinedButton(onClick = onOpenGlossary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(str(S.open_glossary))
+            Text(str(if (f.engines) S.open_glossary else S.ios_open_glossary))
         }
     }
 }
